@@ -1,0 +1,204 @@
+/* Reset and base styles */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Georgia', 'Times New Roman', serif;
+    line-height: 1.8;
+    color: #1a1a1a;
+    background: linear-gradient(135deg, #f5f5f5 0%, #e8e8e8 100%);
+    min-height: 100vh;
+    padding: 20px;
+}
+
+.container {
+    max-width: 900px;
+    margin: 0 auto;
+    background: white;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+/* Header styles */
+header {
+    background: linear-gradient(135deg, #2c3e50 0%, #34495e 100%);
+    color: white;
+    padding: 40px;
+    text-align: center;
+    border-bottom: 4px solid #1a252f;
+}
+
+header h1 {
+    font-size: 2.5rem;
+    font-weight: 300;
+    margin-bottom: 10px;
+    letter-spacing: 1px;
+}
+
+.subtitle {
+    font-size: 1rem;
+    opacity: 0.9;
+    font-style: italic;
+}
+
+/* Main content area */
+main {
+    padding: 50px;
+    min-height: 400px;
+}
+
+.terms-document {
+    font-size: 1.1rem;
+    text-align: justify;
+    hyphens: auto;
+    position: relative;
+}
+
+/* Text change animations */
+.added {
+    background-color: rgba(46, 204, 113, 0.3);
+    padding: 2px 4px;
+    border-radius: 3px;
+    transition: background-color 2s ease-out;
+    animation: fadeInGreen 0.5s ease-in;
+}
+
+.deleted {
+    background-color: rgba(231, 76, 60, 0.3);
+    padding: 2px 4px;
+    border-radius: 3px;
+    text-decoration: line-through;
+    transition: all 0.5s ease-out;
+    animation: fadeInRed 0.5s ease-in;
+}
+
+/* Fade out effect for committed changes */
+.added.committed {
+    background-color: transparent;
+}
+
+/* Animations */
+@keyframes fadeInGreen {
+    from {
+        background-color: rgba(46, 204, 113, 0.7);
+    }
+    to {
+        background-color: rgba(46, 204, 113, 0.3);
+    }
+}
+
+@keyframes fadeInRed {
+    from {
+        background-color: rgba(231, 76, 60, 0.7);
+    }
+    to {
+        background-color: rgba(231, 76, 60, 0.3);
+    }
+}
+
+/* Footer styles */
+footer {
+    background: #f8f9fa;
+    padding: 40px;
+    border-top: 2px solid #e0e0e0;
+}
+
+.agreement-section {
+    text-align: center;
+}
+
+.checkbox-container {
+    display: inline-flex;
+    align-items: center;
+    margin-bottom: 20px;
+    cursor: not-allowed;
+    opacity: 0.6;
+    user-select: none;
+}
+
+.checkbox-container input[type="checkbox"] {
+    margin-right: 10px;
+    width: 20px;
+    height: 20px;
+    cursor: not-allowed;
+}
+
+.checkbox-label {
+    font-size: 1rem;
+    color: #555;
+}
+
+#agree-button {
+    display: block;
+    margin: 0 auto;
+    padding: 15px 50px;
+    font-size: 1.2rem;
+    font-weight: bold;
+    color: #fff;
+    background: #95a5a6;
+    border: none;
+    border-radius: 5px;
+    cursor: not-allowed;
+    opacity: 0.5;
+    transition: all 0.3s ease;
+}
+
+#agree-button:disabled {
+    background: #95a5a6;
+}
+
+.notice {
+    margin-top: 20px;
+    font-size: 0.9rem;
+    color: #7f8c8d;
+    font-style: italic;
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+    body {
+        padding: 10px;
+    }
+
+    header {
+        padding: 30px 20px;
+    }
+
+    header h1 {
+        font-size: 2rem;
+    }
+
+    main {
+        padding: 30px 20px;
+    }
+
+    .terms-document {
+        font-size: 1rem;
+    }
+
+    footer {
+        padding: 30px 20px;
+    }
+
+    #agree-button {
+        padding: 12px 40px;
+        font-size: 1rem;
+    }
+}
+
+/* Loading state */
+.loading {
+    text-align: center;
+    color: #7f8c8d;
+    font-style: italic;
+    padding: 40px;
+}
+
+/* Smooth scrolling for when content changes */
+html {
+    scroll-behavior: smooth;
+}
