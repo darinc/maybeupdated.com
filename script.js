@@ -76,11 +76,27 @@ document.addEventListener('DOMContentLoaded', () => {
 	
 	// Inside the User class in script.js
         async rewriteText(paragraph, newText, docManager) {
-            // First, delete all existing text
-            const oldTextLength = paragraph.textContent.length;
+            this.isBusy = true;
+
+            const originalText = paragraph.textContent;
+            const oldTextLength = originalText.length;
+
             if (oldTextLength > 0) {
-                await this.deleteText(paragraph, 0, oldTextLength, docManager);
+                // Highlight the entire text
+                paragraph.innerHTML = `<span class="highlight" style="background-color:${this.color}40">${originalText}</span>`;
+
+                // Wait a moment with text highlighted
+                const highlightDuration = this.name === 'Legal' ? 500 : 1000;
+                await this.sleep(highlightDuration);
+
+                // Delete all at once
+                paragraph.textContent = '';
+                docManager.updateCursorPosition(this.cursor, paragraph, 0);
+                await this.sleep(200);
             }
+
+            this.isBusy = false;
+
             // Then, type the new text
             await this.typeText(paragraph, 0, newText, docManager);
         }
@@ -93,6 +109,10 @@ document.addEventListener('DOMContentLoaded', () => {
     class DocumentManager {
         constructor(usersConfig, playbook) { // Modified constructor
             this.docContent = document.getElementById('document-content');
+
+            // Populate document from content.js
+            this.initializeDocument();
+
             this.paragraphs = Array.from(this.docContent.querySelectorAll('p'));
             this.lockedParagraphs = new Set();
             this.users = {};
@@ -115,12 +135,25 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
 
-            // Make sure all users are "online" for the playbook
-            Object.values(this.users).forEach(u => u.toggleOnline(true));
+            // Users start offline - they'll come online when they start editing
+            // (toggleOnline is called in runUserEditor)
 
             this.acceptBtn.addEventListener('click', () => {
                 this.acceptBtn.disabled = true;
                 this.acceptStatus.textContent = 'Terms accepted. Thank you!';
+            });
+        }
+
+        initializeDocument() {
+            DOCUMENT_CONTENT.forEach(section => {
+                const heading = document.createElement('h3');
+                heading.textContent = section.heading;
+                this.docContent.appendChild(heading);
+
+                const paragraph = document.createElement('p');
+                paragraph.setAttribute('data-p-id', section.id);
+                paragraph.textContent = section.text;
+                this.docContent.appendChild(paragraph);
             });
         }
     

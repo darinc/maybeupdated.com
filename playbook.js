@@ -72,6 +72,12 @@ const PLAYBOOK = [
         targetText: 'Service',
         newText: 'revolutionary platform'
     },
+    {
+        user: 'legal',
+        action: 'rewrite',
+        paragraphId: 0,
+        text: DOCUMENT_CONTENT[0].text
+    },
 
     // Round 3 - Data & Privacy
     {
@@ -109,6 +115,12 @@ const PLAYBOOK = [
         targetText: 'encrypted',
         newText: 'stored'
     },
+    {
+        user: 'legal',
+        action: 'rewrite',
+        paragraphId: 2,
+        text: DOCUMENT_CONTENT[2].text
+    },
 
     // Round 4 - Use License
     {
@@ -145,6 +157,12 @@ const PLAYBOOK = [
         paragraphId: 3,
         targetText: 'software',
         newText: 'cloud-native SaaS platform'
+    },
+    {
+        user: 'legal',
+        action: 'rewrite',
+        paragraphId: 1,
+        text: DOCUMENT_CONTENT[1].text
     },
 
     // Round 5 - Liability
@@ -188,6 +206,12 @@ const PLAYBOOK = [
         targetText: 'We stand behind our world-class product 100%!',
         newText: ''
     },
+    {
+        user: 'legal',
+        action: 'rewrite',
+        paragraphId: 3,
+        text: DOCUMENT_CONTENT[3].text
+    },
 
     // Round 6 - Modifications
     {
@@ -224,6 +248,12 @@ const PLAYBOOK = [
         paragraphId: 5,
         text: ' Your continued use constitutes binding acceptance.',
         index: 'end'
+    },
+    {
+        user: 'legal',
+        action: 'rewrite',
+        paragraphId: 4,
+        text: DOCUMENT_CONTENT[4].text
     },
 
     // Round 7 - Termination
@@ -268,6 +298,18 @@ const PLAYBOOK = [
         paragraphId: 6,
         targetText: 'This aligns with our core mission to optimize stakeholder value.',
         newText: ''
+    },
+    {
+        user: 'legal',
+        action: 'rewrite',
+        paragraphId: 5,
+        text: DOCUMENT_CONTENT[5].text
+    },
+    {
+        user: 'legal',
+        action: 'rewrite',
+        paragraphId: 6,
+        text: DOCUMENT_CONTENT[6].text
     },
 
     // Round 8 - More chaos
