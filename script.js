@@ -1,469 +1,88 @@
-/**
- * maybeupdated.com - Real-time Collaborative Document Editor Simulation
- *
- * Simulates a Google Docs-style collaborative editing experience with multiple
- * users making edits simultaneously to a Terms of Service document.
- */
+document.addEventListener('DOMContentLoaded', () => {
 
-(function() {
-    'use strict';
-
-    // Configuration
-    const CONFIG = {
-        updateInterval: 3000,       // Base time between actions (ms)
-        typingSpeed: {              // Characters per second for each user
-            Legal: 35,
-            Marketing: 45,
-            Compliance: 30,
-            Executive: 40,
-            Engineering: 50,
-            Support: 38,
-            Product: 42
-        },
-        cursorMovement: {
-            speed: 400,             // Cursor move animation duration (ms)
-            idleTime: 5000          // Time before cursor becomes idle (ms)
-        },
-        selectionDuration: {
-            min: 1500,
-            max: 3000
-        }
-    };
-
-    // User color scheme - matching Google Docs colors
-    const USER_COLORS = {
-        Legal: '#1a73e8',       // Blue
-        Marketing: '#e91e63',   // Pink
-        Compliance: '#ff5722',  // Deep Orange
-        Executive: '#ff9800',   // Orange
-        Engineering: '#4caf50', // Green
-        Support: '#9c27b0',     // Purple
-        Product: '#00bcd4'      // Cyan
-    };
-
-    // Track active edits to prevent conflicts
-    const activeEdits = new Map();
-
-    // Active users in the document
     class User {
-        constructor(name, color) {
-            this.name = name;
-            this.color = color;
-            this.position = 0;
-            this.isTyping = false;
-            this.isSelecting = false;
-            this.cursor = null;
-            this.lastActivity = Date.now();
-            this.typingSpeed = CONFIG.typingSpeed[name] || 40;
-            this.currentParagraph = null;
+        constructor(id, config) {
+            this.id = id;
+            this.name = config.name;
+            this.color = config.color;
+            this.typingSpeed = config.typingSpeed;
+            this.persona = config.persona;
+            this.isOnline = false;
+            this.isBusy = false;
+
+            this.cursor = document.createElement('div');
+            this.cursor.className = 'cursor';
+            this.cursor.innerHTML = `<div class="cursor-bar" style="background-color: ${this.color};"></div><div class="cursor-label" style="background-color: ${this.color};">${this.name}</div>`;
+            document.querySelector('.document-wrapper').appendChild(this.cursor);
+
+            this.avatar = document.getElementById(`avatar-${this.id}`);
         }
 
-        createCursor() {
-            const cursor = document.createElement('div');
-            cursor.className = 'user-cursor';
-            cursor.innerHTML = `
-                <div class="cursor-caret" style="background-color: ${this.color}"></div>
-                <div class="cursor-label" style="background-color: ${this.color}">${this.name}</div>
-            `;
-            cursor.style.display = 'block';
-            return cursor;
+        toggleOnline(status) {
+            this.isOnline = status;
+            this.avatar.classList.toggle('online', status);
+            if (!status) this.cursor.classList.remove('visible');
         }
 
-        moveToParagraph(paragraph) {
-            this.currentParagraph = paragraph;
-            const text = paragraph.textContent || '';
-            const position = Math.floor(Math.random() * Math.max(1, text.length));
-            this.updateCursorPosition(paragraph, position);
-        }
+        async typeText(paragraph, index, text, docManager) {
+            this.isBusy = true;
+            const beforeText = paragraph.textContent.slice(0, index);
+            const afterText = paragraph.textContent.slice(index);
+            let insertedText = '';
 
-        updateCursorPosition(element, position) {
-            if (!this.cursor) {
-                this.cursor = this.createCursor();
-                document.body.appendChild(this.cursor);
-            }
-
-            if (!element || !element.parentElement) return;
-
-            const rect = element.getBoundingClientRect();
-            const charWidth = 7; // Approximate character width
-            const lineHeight = 24; // Approximate line height
-
-            // Estimate position within paragraph
-            const charsPerLine = Math.floor((rect.width - 20) / charWidth);
-            const line = Math.floor(position / charsPerLine);
-            const charInLine = position % charsPerLine;
-
-            const x = rect.left + (charInLine * charWidth);
-            const y = rect.top + (line * lineHeight) + 10;
-
-            this.cursor.style.position = 'fixed';
-            this.cursor.style.left = `${x}px`;
-            this.cursor.style.top = `${y}px`;
-            this.cursor.style.zIndex = '2000';
-            this.cursor.style.display = 'block';
-
-            this.position = position;
-            this.lastActivity = Date.now();
-
-            if (this.isTyping) {
-                this.cursor.classList.add('typing');
-            } else {
-                this.cursor.classList.remove('typing');
-            }
-        }
-    }
-
-    // Document state manager
-    class DocumentManager {
-        constructor() {
-            this.users = new Map();
-            this.element = null;
-            this.paragraphs = [];
-        }
-
-        init(element) {
-            this.element = element;
-            this.setupUsers();
-            this.loadInitialContent();
-            this.startSimulation();
-        }
-
-        setupUsers() {
-            const userNames = ['Legal', 'Marketing', 'Engineering', 'Product'];
-            userNames.forEach(name => {
-                const user = new User(name, USER_COLORS[name]);
-                this.users.set(name, user);
-            });
-        }
-
-        loadInitialContent() {
-            const content = `Terms of Service
-
-Last Updated: ${new Date().toLocaleDateString()}
-
-1. ACCEPTANCE OF TERMS
-
-By accessing and using this service, you accept and agree to be bound by the terms and provision of this agreement. If you do not agree to abide by the above, please do not use this service.
-
-2. USE LICENSE
-
-Permission is granted to temporarily download one copy of the materials on our service for personal, non-commercial transitory viewing only. This is the grant of a license, not a transfer of title, and under this license you may not modify or copy the materials, use the materials for any commercial purpose or for any public display, attempt to reverse engineer any software contained on our service, or remove any copyright or other proprietary notations from the materials.
-
-3. DISCLAIMER
-
-The materials on our service are provided on an 'as is' basis. We make no warranties, expressed or implied, and hereby disclaim and negate all other warranties including, without limitation, implied warranties or conditions of merchantability, fitness for a particular purpose, or non-infringement of intellectual property or other violation of rights. Further, we do not warrant or make any representations concerning the accuracy, likely results, or reliability of the use of the materials on its Internet web site or otherwise relating to such materials or on any sites linked to this site.
-
-4. LIMITATIONS
-
-In no event shall our company or its suppliers be liable for any damages (including, without limitation, damages for loss of data or profit, or due to business interruption) arising out of the use or inability to use the materials on our service, even if we or our authorized representative has been notified orally or in writing of the possibility of such damage. Because some jurisdictions do not allow limitations on implied warranties, or limitations of liability for consequential or incidental damages, these limitations may not apply to you.
-
-5. ACCURACY OF MATERIALS
-
-The materials appearing on our service could include technical, typographical, or photographic errors. We do not warrant that any of the materials on its service are accurate, complete, or current. We may make changes to the materials contained on its service at any time without notice. However, we do not make any commitment to update the materials.
-
-6. LINKS
-
-We have not reviewed all of the sites linked to our service and are not responsible for the contents of any such linked site. The inclusion of any link does not imply endorsement by us of the site. Use of any such linked web site is at the user's own risk.
-
-7. MODIFICATIONS
-
-We may revise these terms of service for its service at any time without notice. By using this service, you are agreeing to be bound by the then current version of these terms of service.
-
-8. GOVERNING LAW
-
-These terms and conditions are governed by and construed in accordance with the laws and you irrevocably submit to the exclusive jurisdiction of the courts in that State or location.`;
-
-            this.renderContent(content);
-        }
-
-        renderContent(content) {
-            if (this.element) {
-                this.element.innerHTML = '';
-                const lines = content.split('\n');
-                this.paragraphs = [];
-
-                lines.forEach((line, index) => {
-                    // Skip empty lines - don't create paragraphs for them
-                    if (line === '') {
-                        return;
-                    }
-
-                    const p = document.createElement('p');
-                    p.className = 'doc-paragraph';
-                    p.dataset.pid = `p-${index}`;
-
-                    if (line.match(/^\d+\./)) {
-                        p.className += ' section-header';
-                        p.style.fontWeight = 'bold';
-                        p.style.marginTop = '16px';
-                        p.style.marginBottom = '8px';
-                    } else if (line === 'Terms of Service') {
-                        p.className += ' doc-title';
-                        p.style.fontSize = '24px';
-                        p.style.fontWeight = 'bold';
-                        p.style.marginBottom = '8px';
-                    } else if (line.startsWith('Last Updated:')) {
-                        p.style.color = '#666';
-                        p.style.fontSize = '14px';
-                        p.style.marginBottom = '16px';
-                    } else {
-                        // Regular paragraph
-                        p.style.marginBottom = '12px';
-                    }
-
-                    p.textContent = line;
-                    this.element.appendChild(p);
-
-                    if (line.length > 10) {
-                        this.paragraphs.push(p);
-                    }
-                });
-            }
-        }
-
-        startSimulation() {
-            // Start each user with a delay
-            setTimeout(() => this.startUser('Legal'), 100);
-            setTimeout(() => this.startUser('Marketing'), 800);
-            setTimeout(() => this.startUser('Engineering'), 1600);
-            setTimeout(() => this.startUser('Product'), 2400);
-
-            // Periodically update cursor states
-            setInterval(() => this.updateUserStates(), 100);
-        }
-
-        startUser(userName) {
-            const user = this.users.get(userName);
-            if (!user) return;
-
-            const performUserAction = async () => {
-                // Pick a random paragraph that's not being edited
-                const availableParagraphs = this.paragraphs.filter(p =>
-                    !activeEdits.has(p.dataset.pid) && p.textContent.length > 20
-                );
-
-                if (availableParagraphs.length === 0) {
-                    // Wait and try again
-                    setTimeout(performUserAction, 1000);
-                    return;
+            for (let i = 0; i < text.length; i++) {
+                if (Math.random() < 0.08) {
+                    const typoChar = String.fromCharCode(97 + Math.floor(Math.random() * 26));
+                    insertedText += typoChar;
+                    paragraph.textContent = beforeText + insertedText + afterText;
+                    await this.sleep(this.typingSpeed * 1.5);
+                    // Delete the typo
+                    insertedText = insertedText.slice(0, -1);
                 }
-
-                const targetParagraph = availableParagraphs[
-                    Math.floor(Math.random() * availableParagraphs.length)
-                ];
-
-                // Mark paragraph as being edited
-                activeEdits.set(targetParagraph.dataset.pid, userName);
-
-                // Move cursor to paragraph
-                user.moveToParagraph(targetParagraph);
-
-                // Perform an action
-                const actions = [
-                    () => this.addPhrase(user, targetParagraph),
-                    () => this.replaceWord(user, targetParagraph),
-                    () => this.highlightText(user, targetParagraph),
-                    () => this.addComma(user, targetParagraph),
-                    () => this.fixTypo(user, targetParagraph)
-                ];
-
-                const action = actions[Math.floor(Math.random() * actions.length)];
-                await action();
-
-                // Release the paragraph
-                activeEdits.delete(targetParagraph.dataset.pid);
-
-                // Schedule next action
-                const delay = 2000 + Math.random() * 3000; // 2-5 seconds
-                setTimeout(performUserAction, delay);
-            };
-
-            performUserAction();
+                insertedText += text[i];
+                paragraph.textContent = beforeText + insertedText + afterText;
+                docManager.updateCursorPosition(this.cursor, paragraph, index + insertedText.length);
+                await this.sleep(this.typingSpeed * (Math.random() * 0.5 + 0.75));
+            }
+            this.isBusy = false;
         }
 
-        async addPhrase(user, paragraph) {
-            const phrases = {
-                Legal: [', hereinafter referred to as "the User"', ', subject to the terms herein', ', as amended from time to time'],
-                Marketing: [' for your convenience', ' to enhance user experience', ' designed with you in mind'],
-                Engineering: [' (beta)', ' via API', ' using secure protocols'],
-                Product: [' (coming soon)', ' based on user feedback', ' in our roadmap']
-            };
+        async deleteText(paragraph, index, length, docManager) {
+            this.isBusy = true;
 
-            const userPhrases = phrases[user.name] || phrases.Legal;
-            const phrase = userPhrases[Math.floor(Math.random() * userPhrases.length)];
-
-            const text = paragraph.textContent;
-            const words = text.split(' ');
-            if (words.length < 5) return;
-
-            const insertIndex = Math.floor(Math.random() * (words.length - 2)) + 1;
-            const position = words.slice(0, insertIndex).join(' ').length;
-
-            user.isTyping = true;
-            user.updateCursorPosition(paragraph, position);
-
-            // Type the phrase
-            for (let i = 0; i < phrase.length; i++) {
-                await this.typeCharacter(paragraph, position + i, phrase[i], user);
-                await this.sleep(1000 / user.typingSpeed);
-            }
-
-            user.isTyping = false;
-        }
-
-        async replaceWord(user, paragraph) {
-            const replacements = {
-                'shall': 'will',
-                'will': 'shall',
-                'may': 'might',
-                'must': 'shall',
-                'service': 'platform',
-                'website': 'service'
-            };
-
-            const text = paragraph.textContent.toLowerCase();
-            let found = null;
-            let position = -1;
-
-            for (const [oldWord, newWord] of Object.entries(replacements)) {
-                const idx = text.indexOf(oldWord);
-                if (idx !== -1) {
-                    found = { old: oldWord, new: newWord };
-                    position = idx;
-                    break;
-                }
-            }
-
-            if (!found) return;
-
-            // Highlight the word
-            this.highlightTextRange(paragraph, position, position + found.old.length, user);
-            await this.sleep(1000);
-
-            // Delete and replace
             const originalText = paragraph.textContent;
-            const before = originalText.substring(0, position);
-            const after = originalText.substring(position + found.old.length);
-            paragraph.textContent = before + found.new + after;
+            const targetText = originalText.substring(index, index + length);
 
-            user.updateCursorPosition(paragraph, position + found.new.length);
+            // Legal deletes faster
+            const deleteSpeed = this.name === 'Legal' ? 20 : 50;
+            const highlightDuration = this.name === 'Legal' ? 300 : 700;
+
+            if (targetText) {
+                paragraph.innerHTML = originalText.substring(0, index) +
+                    `<span class="highlight" style="background-color:${this.color}40">${targetText}</span>` +
+                    originalText.substring(index + length);
+                await this.sleep(highlightDuration);
+            }
+
+            let currentText = paragraph.textContent;
+            for (let i = length - 1; i >= 0; i--) {
+                currentText = currentText.slice(0, index + i) + currentText.slice(index + i + 1);
+                paragraph.textContent = currentText;
+                docManager.updateCursorPosition(this.cursor, paragraph, index + i);
+                await this.sleep(deleteSpeed);
+            }
+            this.isBusy = false;
         }
-
-        async highlightText(user, paragraph) {
-            const text = paragraph.textContent;
-            if (text.length < 20) return;
-
-            const start = Math.floor(Math.random() * (text.length - 10));
-            const length = 10 + Math.floor(Math.random() * 20);
-            const end = Math.min(start + length, text.length);
-
-            this.highlightTextRange(paragraph, start, end, user);
-            await this.sleep(CONFIG.selectionDuration.min +
-                Math.random() * (CONFIG.selectionDuration.max - CONFIG.selectionDuration.min));
-
-            // Remove highlight
-            paragraph.innerHTML = paragraph.textContent;
-        }
-
-        async addComma(user, paragraph) {
-            const text = paragraph.textContent;
-            const words = text.split(' ');
-            if (words.length < 8) return;
-
-            // Find a good spot for a comma
-            const targetIndex = Math.floor(words.length / 2 + (Math.random() - 0.5) * 4);
-            const position = words.slice(0, targetIndex).join(' ').length + words[targetIndex].length;
-
-            user.isTyping = true;
-            user.updateCursorPosition(paragraph, position);
-
-            await this.typeCharacter(paragraph, position, ',', user);
-            user.isTyping = false;
-        }
-
-        async fixTypo(user, paragraph) {
-            const text = paragraph.textContent;
-            if (text.length < 30) return;
-
-            // Find a word to "typo" and fix
-            const words = text.split(' ');
-            const wordIndex = Math.floor(Math.random() * words.length);
-            const word = words[wordIndex];
-            if (word.length < 4) return;
-
-            const position = text.indexOf(word);
-            const typoPos = position + Math.floor(word.length / 2);
-
-            user.isTyping = true;
-            user.updateCursorPosition(paragraph, typoPos);
-
-            // Type wrong character
-            const wrongChar = String.fromCharCode(65 + Math.floor(Math.random() * 26));
-            await this.typeCharacter(paragraph, typoPos, wrongChar, user);
-            await this.sleep(300);
-
-            // Delete it
-            const currentText = paragraph.textContent;
-            paragraph.textContent = currentText.substring(0, typoPos) + currentText.substring(typoPos + 1);
-            await this.sleep(200);
-
-            // Type correct character
-            await this.typeCharacter(paragraph, typoPos, text[typoPos], user);
-            user.isTyping = false;
-        }
-
-        async typeCharacter(paragraph, position, char, user) {
-            const text = paragraph.textContent;
-            const before = text.substring(0, position);
-            const after = text.substring(position);
-
-            // Add character with highlight
-            const span = document.createElement('span');
-            span.style.backgroundColor = `${user.color}33`;
-            span.textContent = char;
-
-            paragraph.innerHTML = '';
-            paragraph.appendChild(document.createTextNode(before));
-            paragraph.appendChild(span);
-            paragraph.appendChild(document.createTextNode(after));
-
-            // Update cursor position
-            user.updateCursorPosition(paragraph, position + 1);
-
-            // Fade out highlight
-            setTimeout(() => {
-                paragraph.textContent = before + char + after;
-            }, 500);
-        }
-
-        highlightTextRange(paragraph, start, end, user) {
-            const text = paragraph.textContent;
-            const before = text.substring(0, start);
-            const selected = text.substring(start, end);
-            const after = text.substring(end);
-
-            const span = document.createElement('span');
-            span.style.backgroundColor = `${user.color}22`;
-            span.textContent = selected;
-
-            paragraph.innerHTML = '';
-            paragraph.appendChild(document.createTextNode(before));
-            paragraph.appendChild(span);
-            paragraph.appendChild(document.createTextNode(after));
-        }
-
-        updateUserStates() {
-            const now = Date.now();
-            this.users.forEach(user => {
-                if (user.cursor) {
-                    const idle = now - user.lastActivity > CONFIG.cursorMovement.idleTime;
-                    if (idle) {
-                        user.cursor.classList.add('idle');
-                    } else {
-                        user.cursor.classList.remove('idle');
-                    }
-                }
-            });
+	
+	// Inside the User class in script.js
+        async rewriteText(paragraph, newText, docManager) {
+            // First, delete all existing text
+            const oldTextLength = paragraph.textContent.length;
+            if (oldTextLength > 0) {
+                await this.deleteText(paragraph, 0, oldTextLength, docManager);
+            }
+            // Then, type the new text
+            await this.typeText(paragraph, 0, newText, docManager);
         }
 
         sleep(ms) {
@@ -471,49 +90,290 @@ These terms and conditions are governed by and construed in accordance with the 
         }
     }
 
-    // Initialize the application
-    function init() {
-        const termsContent = document.getElementById('terms-content');
-        if (termsContent) {
-            const docManager = new DocumentManager();
-            docManager.init(termsContent);
+    class DocumentManager {
+        constructor(usersConfig, playbook) { // Modified constructor
+            this.docContent = document.getElementById('document-content');
+            this.paragraphs = Array.from(this.docContent.querySelectorAll('p'));
+            this.lockedParagraphs = new Set();
+            this.users = {};
+            this.acceptBtn = document.getElementById('accept-btn');
+            this.acceptStatus = document.getElementById('accept-status');
+            this.activityTimeout = null;
 
-            // Show active users panel
-            showActiveUsers(docManager.users);
+            // Create per-user queues from the playbook
+            this.userQueues = {};
+
+            for (const id in usersConfig) {
+                this.users[id] = new User(id, usersConfig[id]);
+                this.userQueues[id] = [];
+            }
+
+            // Distribute playbook actions to user queues
+            playbook.forEach(action => {
+                if (this.userQueues[action.user]) {
+                    this.userQueues[action.user].push(action);
+                }
+            });
+
+            // Make sure all users are "online" for the playbook
+            Object.values(this.users).forEach(u => u.toggleOnline(true));
+
+            this.acceptBtn.addEventListener('click', () => {
+                this.acceptBtn.disabled = true;
+                this.acceptStatus.textContent = 'Terms accepted. Thank you!';
+            });
+        }
+    
+        // --- REPLACED runSimulation ---
+        runSimulation() {
+            // Legal starts first (they're always on top of things)
+            const legalDelay = 2000 + Math.random() * 2000; // 2-4 seconds
+            console.log(`Legal starting in ${(legalDelay/1000).toFixed(1)}s`);
+            setTimeout(() => this.runUserEditor('legal'), legalDelay);
+
+            // Other users join after 5-15 seconds, staggered
+            const otherUsers = ['marketing', 'engineering', 'product', 'ceo'];
+            otherUsers.forEach((userId, index) => {
+                const baseDelay = 5000 + (index * 2000); // Stagger by 2 seconds each
+                const delay = baseDelay + Math.random() * 3000; // Add 0-3 seconds of randomness
+                console.log(`${userId} starting in ${(delay/1000).toFixed(1)}s`);
+                setTimeout(() => this.runUserEditor(userId), delay);
+            });
+        }
+
+        async runUserEditor(userId) {
+            const user = this.users[userId];
+            const queue = this.userQueues[userId];
+
+            if (!queue || queue.length === 0) return;
+
+            // User-specific delays between actions
+            const userDelays = {
+                legal: { min: 300, max: 800 },    // Legal is super fast, constantly fixing
+                marketing: { min: 1500, max: 3000 },  // Marketing takes time to craft their spin
+                engineering: { min: 2000, max: 4000 }, // Engineers are methodical
+                product: { min: 1200, max: 2500 },    // Product moves at medium pace
+                ceo: { min: 2000, max: 4000 }         // CEO makes quick strategic changes
+            };
+
+            // User-specific disconnect behavior
+            const disconnectConfig = {
+                legal: {
+                    enabled: true,
+                    chance: 0.1,  // 10% chance to disconnect after each edit
+                    offlineDuration: { min: 3000, max: 8000 }  // 3-8 seconds offline
+                },
+                marketing: {
+                    enabled: true,
+                    chance: 0.15,  // 15% chance
+                    offlineDuration: { min: 5000, max: 15000 }  // 5-15 seconds offline
+                },
+                engineering: {
+                    enabled: true,
+                    chance: 0.2,  // 20% chance
+                    offlineDuration: { min: 8000, max: 20000 }  // 8-20 seconds offline
+                },
+                product: {
+                    enabled: true,
+                    chance: 0.12,  // 12% chance
+                    offlineDuration: { min: 4000, max: 12000 }  // 4-12 seconds offline
+                },
+                ceo: {
+                    enabled: true,
+                    chance: 1.0,  // 100% - always disconnect between edits!
+                    offlineDuration: { min: 30000, max: 180000 }  // 30-180 seconds offline
+                }
+            };
+
+            const delays = userDelays[userId] || { min: 1500, max: 3000 };
+
+            while (true) {
+                // Ensure user is marked as online when actively editing
+                if (!user.isOnline && !user.isBusy) {
+                    user.toggleOnline(true);
+                }
+
+                // If user is already busy, wait
+                if (user.isBusy) {
+                    await new Promise(resolve => setTimeout(resolve, 500));
+                    continue;
+                }
+
+                // Try to find an action that can be executed
+                let actionExecuted = false;
+                for (let i = 0; i < queue.length; i++) {
+                    const entry = queue[i];
+                    const p = this.paragraphs[entry.paragraphId];
+                    const pId = p.dataset.pId;
+
+                    // Check if paragraph is locked
+                    if (this.lockedParagraphs.has(pId)) {
+                        continue; // Try next action in queue
+                    }
+
+                    // Check if action can be performed
+                    if (entry.action === 'replace') {
+                        const regex = new RegExp(entry.targetText, 'i');
+                        if (!p.textContent.match(regex)) {
+                            continue; // Target text not found, try next action
+                        }
+                    } else if (entry.action === 'add') {
+                        // For add actions, check if the text already exists in the paragraph
+                        // This prevents ANY duplicate additions
+                        const textToAdd = entry.text.trim();
+                        // Check for the core content (ignore punctuation differences)
+                        const coreText = textToAdd.replace(/[.,!?;:]/g, '').toLowerCase();
+                        const paragraphText = p.textContent.replace(/[.,!?;:]/g, '').toLowerCase();
+
+                        if (paragraphText.includes(coreText)) {
+                            continue; // Text already exists, skip this action entirely
+                        }
+                    }
+
+                    // Execute this action
+                    await this.executeAction(user, entry, p, pId);
+
+                    // Move successful action to end of queue
+                    queue.splice(i, 1);
+                    queue.push(entry);
+                    actionExecuted = true;
+                    break;
+                }
+
+                // If no action could be executed, wait a bit before trying again
+                if (!actionExecuted) {
+                    // Wait half the normal time if couldn't execute
+                    const waitTime = delays.min / 2 + Math.random() * (delays.max - delays.min) / 2;
+                    await new Promise(resolve => setTimeout(resolve, waitTime));
+                } else {
+                    // Wait the user-specific time before next action
+                    const waitTime = delays.min + Math.random() * (delays.max - delays.min);
+                    await new Promise(resolve => setTimeout(resolve, waitTime));
+
+                    // Check if user should disconnect
+                    const config = disconnectConfig[userId];
+                    if (config && config.enabled && Math.random() < config.chance) {
+                        // User goes offline
+                        user.toggleOnline(false);
+                        const offlineTime = config.offlineDuration.min +
+                            Math.random() * (config.offlineDuration.max - config.offlineDuration.min);
+                        console.log(`${userId} disconnected for ${(offlineTime/1000).toFixed(1)}s`);
+                        await new Promise(resolve => setTimeout(resolve, offlineTime));
+                        // User comes back online
+                        user.toggleOnline(true);
+                        console.log(`${userId} reconnected`);
+                    }
+                }
+            }
+        }
+
+        async executeAction(user, entry, p, pId) {
+            this.lockedParagraphs.add(pId);
+            user.isBusy = true;
+
+            if (this.activityTimeout) clearTimeout(this.activityTimeout);
+            this.acceptBtn.disabled = true;
+            this.acceptStatus.textContent = 'Terms are being updated. Please wait to accept.';
+
+            try {
+                switch (entry.action) {
+                    case 'add':
+                        const index = entry.index === 'end' ? p.textContent.length : entry.index;
+                        await this.moveCursorTo(user, p, index);
+                        await user.typeText(p, index, entry.text, this);
+                        break;
+
+                    case 'replace':
+                        const regex = new RegExp(entry.targetText, 'i');
+                        const match = p.textContent.match(regex);
+                        if (match) {
+                            const replaceIndex = match.index;
+                            await this.moveCursorTo(user, p, replaceIndex + match[0].length);
+                            await user.deleteText(p, replaceIndex, match[0].length, this);
+                            await user.typeText(p, replaceIndex, entry.newText, this);
+                        }
+                        break;
+
+                    case 'rewrite':
+                        await this.moveCursorTo(user, p, 0);
+                        await user.rewriteText(p, entry.text, this);
+                        break;
+                }
+            } catch (e) {
+                console.error("Action failed:", entry, e);
+            } finally {
+                // Small delay before releasing locks to make it visible
+                await new Promise(resolve => setTimeout(resolve, 300));
+
+                user.cursor.classList.remove('visible');
+                this.lockedParagraphs.delete(pId);
+                user.isBusy = false;
+
+                this.activityTimeout = setTimeout(() => {
+                    this.acceptBtn.disabled = false;
+                    this.acceptStatus.textContent = 'Terms have been updated. You may now accept.';
+                }, 3000 + Math.random() * 1500);
+            }
+        }
+        async moveCursorTo(user, paragraph, index) {
+            this.updateCursorPosition(user.cursor, paragraph, index);
+
+            const wrapper = this.docContent.parentElement;
+            const cursorTop = user.cursor.offsetTop;
+            const wrapperViewTop = wrapper.scrollTop;
+            const wrapperViewBottom = wrapper.scrollTop + wrapper.clientHeight;
+            const buffer = 60;
+
+            // Check if any *other* user's cursor is already visible on screen.
+            let anotherCursorIsVisible = false;
+            for (const otherUserId in this.users) {
+                const otherUser = this.users[otherUserId];
+                // We only care about other users who are currently active.
+                if (otherUser.id !== user.id && otherUser.cursor.classList.contains('visible')) {
+                    const otherCursorTop = otherUser.cursor.offsetTop;
+                    if (otherCursorTop >= wrapperViewTop && otherCursorTop <= wrapperViewBottom) {
+                        anotherCursorIsVisible = true;
+                        break; // An active cursor is in view, so we stop checking.
+                    }
+                }
+            }
+
+            // Only scroll if the target cursor is out of view AND no other cursors are currently visible.
+            if (!anotherCursorIsVisible && (cursorTop < wrapperViewTop + buffer || cursorTop > wrapperViewBottom - buffer)) {
+                paragraph.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                // Give the smooth scroll animation time to complete
+                await user.sleep(700);
+            }
+
+            user.cursor.classList.add('visible');
+            await user.sleep(500 + Math.random() * 500);
+        }
+
+        updateCursorPosition(cursor, paragraph, index) {
+            const text = paragraph.textContent;
+            index = Math.max(0, Math.min(index, text.length));
+            const preText = text.slice(0, index);
+            const postText = text.slice(index);
+
+            const tempSpan = document.createElement('span');
+            paragraph.innerHTML = '';
+            paragraph.appendChild(document.createTextNode(preText));
+            paragraph.appendChild(tempSpan);
+            paragraph.appendChild(document.createTextNode(postText));
+
+            const wrapper = this.docContent.parentElement;
+            const wrapperRect = wrapper.getBoundingClientRect();
+            const spanRect = tempSpan.getBoundingClientRect();
+            const scrollTop = wrapper.scrollTop;
+
+            cursor.style.left = `${spanRect.left - wrapperRect.left}px`;
+            cursor.style.top = `${(spanRect.top - wrapperRect.top) + scrollTop}px`;
+
+            paragraph.textContent = text;
         }
     }
 
-    // Show active users in the UI
-    function showActiveUsers(users) {
-        const panel = document.createElement('div');
-        panel.className = 'active-users-panel';
-        panel.innerHTML = '<div class="panel-title">Active Users</div>';
+    const manager = new DocumentManager(USER_CONFIG, PLAYBOOK);
+    manager.runSimulation();
 
-        const usersList = document.createElement('div');
-        usersList.className = 'users-list';
-
-        users.forEach(user => {
-            const userItem = document.createElement('div');
-            userItem.className = 'user-item';
-            userItem.innerHTML = `
-                <div class="user-avatar" style="background-color: ${user.color}">
-                    ${user.name.charAt(0)}
-                </div>
-                <span class="user-name">${user.name}</span>
-                <span class="user-status">Editing</span>
-            `;
-            usersList.appendChild(userItem);
-        });
-
-        panel.appendChild(usersList);
-        document.body.appendChild(panel);
-    }
-
-    // Start when DOM is ready
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
-    } else {
-        init();
-    }
-
-})();
+});
