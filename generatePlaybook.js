@@ -11,13 +11,24 @@
 const fs = require('fs');
 const path = require('path');
 
-// Base Terms of Service template
+// User types who make edits
+const users = ['Legal', 'Marketing', 'Compliance', 'Executive', 'Engineering'];
+
+// Base Terms of Service template - expanded for more realistic content
 const baseToS = {
-  introduction: "Welcome to our service. These terms and conditions outline the rules and regulations for the use of our Website.",
-  userResponsibilities: "Users must provide accurate information and maintain the confidentiality of their account credentials. You agree to use the service in compliance with all applicable laws.",
-  intellectualProperty: "All content on this website, including text, graphics, logos, and software, is the property of the Company and is protected by copyright laws.",
-  limitationOfLiability: "The Company shall not be liable for any indirect, incidental, or consequential damages arising from your use of the service.",
-  governingLaw: "These terms shall be governed by and construed in accordance with the laws of the jurisdiction in which the Company operates."
+  introduction: "Welcome to our service. These terms and conditions outline the rules and regulations for the use of our Website. By accessing this website, we assume you accept these terms and conditions in full. Do not continue to use our website if you do not accept all of the terms and conditions stated on this page.",
+
+  userResponsibilities: "Users must provide accurate information and maintain the confidentiality of their account credentials. You agree to use the service in compliance with all applicable laws and regulations. You are responsible for all activities that occur under your account. Users must not engage in any activity that interferes with or disrupts the service or servers connected to the service.",
+
+  intellectualProperty: "All content on this website, including text, graphics, logos, images, audio clips, video clips, and software, is the property of the Company and is protected by international copyright laws. The compilation of all content on this site is the exclusive property of the Company. You may not reproduce, distribute, or transmit any materials from this website without our prior written permission.",
+
+  dataPrivacy: "We collect various types of information in connection with the services we provide, including information you provide directly to us, information about your use of our services, and information we obtain from third-party sources. We use this information to provide, maintain, and improve our services, to develop new services, and to protect our company and our users. We may share this information with third parties for various purposes as described in our Privacy Policy.",
+
+  limitationOfLiability: "The Company shall not be liable for any indirect, incidental, special, consequential, or punitive damages arising from your use of the service. This includes, but is not limited to, damages for loss of profits, goodwill, use, data, or other intangible losses. In no event shall our total liability to you for all damages exceed the amount paid by you to us in the last twelve months.",
+
+  termination: "We may terminate or suspend your account and access to the service immediately, without prior notice or liability, for any reason whatsoever, including without limitation if you breach the Terms. Upon termination, your right to use the service will immediately cease. All provisions of the Terms which by their nature should survive termination shall survive, including ownership provisions, warranty disclaimers, and limitations of liability.",
+
+  governingLaw: "These terms shall be governed by and construed in accordance with the laws of the jurisdiction in which the Company operates, without regard to its conflict of law provisions. You agree to submit to the personal jurisdiction of the courts located within that jurisdiction for the purpose of litigating all such claims or disputes."
 };
 
 // Evolution rules: define how each section can mutate
@@ -121,7 +132,9 @@ function generatePlaybook() {
     introduction: 0,
     userResponsibilities: 0,
     intellectualProperty: 0,
+    dataPrivacy: 0,
     limitationOfLiability: 0,
+    termination: 0,
     governingLaw: 0
   };
 
@@ -135,35 +148,86 @@ function generatePlaybook() {
     }
 
     let newState = currentState;
+    let change = null; // Track the change for this state
 
-    // Make changes much more gradually - only one small change every 3-5 states
-    const shouldMakeChange = i % 3 === 0; // Only change every 3rd state
+    // Make changes more gradually - only every 2-3 states
+    const shouldMakeChange = i % 2 === 0 || i % 3 === 0;
 
     if (!shouldMakeChange) {
       // No change this iteration - just repeat the current state
       playbook.push({
         id: i,
-        content: newState
+        content: newState,
+        change: null
       });
       continue;
     }
 
-    // Determine what type of change to make (weighted toward smaller changes)
-    const changeType = i % 8;
+    // Select a random user for this change
+    const user = users[Math.floor(Math.random() * users.length)];
+
+    // Determine what type of change to make
+    const changeType = i % 10;
 
     switch (changeType) {
-      case 0: // Word swap - ONLY FIRST OCCURRENCE
+      case 0: // Word replacement - delete old, add new
       case 1:
+      case 5:
         const swap = evolutionStrategies.wordSwaps[Math.floor(i / 3) % evolutionStrategies.wordSwaps.length];
-        // Replace only the FIRST match, not all
         const match = newState.match(swap.from);
         if (match) {
+          const oldWord = match[0];
+          const position = newState.indexOf(oldWord);
           newState = newState.replace(swap.from, swap.to);
+
+          change = {
+            type: 'replace',
+            user: user,
+            oldText: oldWord,
+            newText: swap.to,
+            position: position
+          };
         }
         break;
 
-      case 2: // Add a clause (less frequently)
-        if (i > 50 && i % 15 === 0) { // Only every 15 states and after state 50
+      case 2: // Add a new word/phrase
+      case 6:
+        const singleWords = ['aforementioned', 'herein', 'thereof', 'hereinafter', 'whereby', 'heretofore'];
+        const word = singleWords[Math.floor(Math.random() * singleWords.length)];
+        const words = newState.split(' ');
+        const insertPos = Math.min(words.length - 1, Math.floor(Math.random() * Math.min(50, words.length)));
+        words.splice(insertPos, 0, word);
+        newState = words.join(' ');
+
+        change = {
+          type: 'add',
+          user: user,
+          text: word,
+          position: currentState.split(' ').slice(0, insertPos).join(' ').length
+        };
+        break;
+
+      case 3: // Delete a word
+        if (i > 30) {
+          const wordsToDelete = newState.split(' ');
+          if (wordsToDelete.length > 20) {
+            const deletePos = Math.floor(Math.random() * Math.min(30, wordsToDelete.length - 10));
+            const deletedWord = wordsToDelete[deletePos];
+            wordsToDelete.splice(deletePos, 1);
+            newState = wordsToDelete.join(' ');
+
+            change = {
+              type: 'delete',
+              user: user,
+              text: deletedWord,
+              position: currentState.split(' ').slice(0, deletePos).join(' ').length
+            };
+          }
+        }
+        break;
+
+      case 4: // Add a clause
+        if (i > 50 && i % 15 === 0) {
           const availableClauses = evolutionStrategies.clauseAdditions.filter(
             (_, idx) => !usedClauses.has(idx)
           );
@@ -172,14 +236,21 @@ function generatePlaybook() {
             const clause = availableClauses[clauseIdx];
             newState = newState + ' ' + clause;
             usedClauses.add(evolutionStrategies.clauseAdditions.indexOf(clause));
+
+            change = {
+              type: 'add',
+              user: 'Legal', // Legal always adds clauses
+              text: clause,
+              position: currentState.length
+            };
           }
         }
         break;
 
-      case 3: // Rewrite a section (very gradually)
-        if (i > 20 && i % 25 === 0) { // Only every 25 states
+      case 7: // Section rewrite (tracked as large replace)
+        if (i > 20 && i % 30 === 0) {
           const sections = Object.keys(evolutionStrategies.sectionRewrites);
-          const sectionToRewrite = sections[Math.floor(i / 50) % sections.length];
+          const sectionToRewrite = sections[Math.floor(i / 60) % sections.length];
           const rewrites = evolutionStrategies.sectionRewrites[sectionToRewrite];
 
           if (rewriteIndices[sectionToRewrite] < rewrites.length) {
@@ -187,38 +258,46 @@ function generatePlaybook() {
               ? baseToS[sectionToRewrite]
               : rewrites[rewriteIndices[sectionToRewrite] - 1];
             const newText = rewrites[rewriteIndices[sectionToRewrite]];
+            const position = newState.indexOf(oldText);
 
-            newState = newState.replace(oldText, newText);
-            rewriteIndices[sectionToRewrite]++;
+            if (position !== -1) {
+              newState = newState.replace(oldText, newText);
+              rewriteIndices[sectionToRewrite]++;
+
+              change = {
+                type: 'replace',
+                user: 'Compliance', // Compliance rewrites sections
+                oldText: oldText,
+                newText: newText,
+                position: position
+              };
+            }
           }
         }
         break;
 
-      case 4: // Add a contradiction (rare)
-        if (i > 100 && i % 40 === 4) { // Very infrequent
+      case 8: // Add contradiction
+        if (i > 100 && i % 50 === 8) {
           const contradiction = evolutionStrategies.contradictions[
-            Math.floor(i / 40) % evolutionStrategies.contradictions.length
+            Math.floor(i / 50) % evolutionStrategies.contradictions.length
           ];
           newState = newState + ' ' + contradiction;
-        }
-        break;
 
-      case 5: // Minor modification - add single word of legalese
-      case 6:
-      case 7:
-        const singleWords = ['aforementioned', 'herein', 'thereof', 'hereinafter', 'whereby'];
-        const word = singleWords[Math.floor(i / 3) % singleWords.length];
-        const words = newState.split(' ');
-        const insertPos = Math.min(words.length - 1, 15 + (i % 20));
-        words.splice(insertPos, 0, word);
-        newState = words.join(' ');
+          change = {
+            type: 'add',
+            user: 'Executive', // Executive adds contradictions
+            text: contradiction,
+            position: currentState.length
+          };
+        }
         break;
     }
 
-    // Always add the state
+    // Add the state with change information
     playbook.push({
       id: i,
-      content: newState
+      content: newState,
+      change: change
     });
     currentState = newState;
   }

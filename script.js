@@ -1,9 +1,8 @@
 /**
- * maybeupdated.com - Main Application Script
+ * maybeupdated.com - Real-time Collaborative Document Editor Simulation
  *
- * This script manages the dynamic updating of Terms of Service text.
- * It fetches a playbook of content states and smoothly transitions between them
- * using a text diffing algorithm to highlight additions and deletions.
+ * Simulates a Google Docs-style collaborative editing experience with multiple
+ * users making edits simultaneously to a Terms of Service document.
  */
 
 (function() {
@@ -11,286 +10,506 @@
 
     // Configuration
     const CONFIG = {
-        playbookUrl: 'playbook.json',
-        updateInterval: 10000,      // Time between state updates (ms)
-        commitDelay: 3000,          // Time before committing visual changes (ms)
-        loopPlaybook: true          // Whether to loop back to start
+        updateInterval: 3000,       // Base time between actions (ms)
+        typingSpeed: {              // Characters per second for each user
+            Legal: 35,
+            Marketing: 45,
+            Compliance: 30,
+            Executive: 40,
+            Engineering: 50,
+            Support: 38,
+            Product: 42
+        },
+        cursorMovement: {
+            speed: 400,             // Cursor move animation duration (ms)
+            idleTime: 5000          // Time before cursor becomes idle (ms)
+        },
+        selectionDuration: {
+            min: 1500,
+            max: 3000
+        }
     };
 
-    // Application state
-    let playbook = [];
-    let currentStateIndex = 0;
-    let updateTimer = null;
+    // User color scheme - matching Google Docs colors
+    const USER_COLORS = {
+        Legal: '#1a73e8',       // Blue
+        Marketing: '#e91e63',   // Pink
+        Compliance: '#ff5722',  // Deep Orange
+        Executive: '#ff9800',   // Orange
+        Engineering: '#4caf50', // Green
+        Support: '#9c27b0',     // Purple
+        Product: '#00bcd4'      // Cyan
+    };
 
-    // DOM elements
-    const termsContent = document.getElementById('terms-content');
+    // Track active edits to prevent conflicts
+    const activeEdits = new Map();
 
-    /**
-     * Initialize the application
-     */
-    async function init() {
-        try {
-            showLoading();
-            await loadPlaybook();
-            startUpdateCycle();
-        } catch (error) {
-            showError('Failed to load terms of service. Please refresh the page.');
-            console.error('Initialization error:', error);
-        }
-    }
-
-    /**
-     * Load the playbook from JSON file
-     */
-    async function loadPlaybook() {
-        const response = await fetch(CONFIG.playbookUrl);
-        if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        playbook = await response.json();
-
-        if (!playbook || playbook.length === 0) {
-            throw new Error('Playbook is empty');
+    // Active users in the document
+    class User {
+        constructor(name, color) {
+            this.name = name;
+            this.color = color;
+            this.position = 0;
+            this.isTyping = false;
+            this.isSelecting = false;
+            this.cursor = null;
+            this.lastActivity = Date.now();
+            this.typingSpeed = CONFIG.typingSpeed[name] || 40;
+            this.currentParagraph = null;
         }
 
-        // Display the first state immediately
-        renderState(playbook[0].content, '');
-    }
+        createCursor() {
+            const cursor = document.createElement('div');
+            cursor.className = 'user-cursor';
+            cursor.innerHTML = `
+                <div class="cursor-caret" style="background-color: ${this.color}"></div>
+                <div class="cursor-label" style="background-color: ${this.color}">${this.name}</div>
+            `;
+            cursor.style.display = 'block';
+            return cursor;
+        }
 
-    /**
-     * Start the update cycle
-     */
-    function startUpdateCycle() {
-        updateTimer = setInterval(() => {
-            advanceToNextState();
-        }, CONFIG.updateInterval);
-    }
+        moveToParagraph(paragraph) {
+            this.currentParagraph = paragraph;
+            const text = paragraph.textContent || '';
+            const position = Math.floor(Math.random() * Math.max(1, text.length));
+            this.updateCursorPosition(paragraph, position);
+        }
 
-    /**
-     * Advance to the next state in the playbook
-     */
-    function advanceToNextState() {
-        const nextIndex = currentStateIndex + 1;
+        updateCursorPosition(element, position) {
+            if (!this.cursor) {
+                this.cursor = this.createCursor();
+                document.body.appendChild(this.cursor);
+            }
 
-        // Check if we've reached the end
-        if (nextIndex >= playbook.length) {
-            if (CONFIG.loopPlaybook) {
-                currentStateIndex = 0;
+            if (!element || !element.parentElement) return;
+
+            const rect = element.getBoundingClientRect();
+            const charWidth = 7; // Approximate character width
+            const lineHeight = 24; // Approximate line height
+
+            // Estimate position within paragraph
+            const charsPerLine = Math.floor((rect.width - 20) / charWidth);
+            const line = Math.floor(position / charsPerLine);
+            const charInLine = position % charsPerLine;
+
+            const x = rect.left + (charInLine * charWidth);
+            const y = rect.top + (line * lineHeight) + 10;
+
+            this.cursor.style.position = 'fixed';
+            this.cursor.style.left = `${x}px`;
+            this.cursor.style.top = `${y}px`;
+            this.cursor.style.zIndex = '2000';
+            this.cursor.style.display = 'block';
+
+            this.position = position;
+            this.lastActivity = Date.now();
+
+            if (this.isTyping) {
+                this.cursor.classList.add('typing');
             } else {
-                clearInterval(updateTimer);
-                return;
+                this.cursor.classList.remove('typing');
             }
-        } else {
-            currentStateIndex = nextIndex;
         }
-
-        // Get current and next state content
-        const previousContent = currentStateIndex === 0 && nextIndex >= playbook.length
-            ? playbook[playbook.length - 1].content
-            : playbook[Math.max(0, currentStateIndex - 1)].content;
-        const currentContent = playbook[currentStateIndex].content;
-
-        // Render the diff
-        renderState(currentContent, previousContent);
     }
 
-    /**
-     * Render a state with diff highlighting
-     * @param {string} newText - The new text content
-     * @param {string} oldText - The previous text content
-     */
-    function renderState(newText, oldText) {
-        if (!oldText) {
-            // First render, no diff needed
-            termsContent.textContent = newText;
-            return;
+    // Document state manager
+    class DocumentManager {
+        constructor() {
+            this.users = new Map();
+            this.element = null;
+            this.paragraphs = [];
         }
 
-        // Compute the diff
-        const diff = computeDiff(oldText, newText);
+        init(element) {
+            this.element = element;
+            this.setupUsers();
+            this.loadInitialContent();
+            this.startSimulation();
+        }
 
-        // Render the diff with styled spans
-        const html = renderDiff(diff);
-        termsContent.innerHTML = html;
+        setupUsers() {
+            const userNames = ['Legal', 'Marketing', 'Engineering', 'Product'];
+            userNames.forEach(name => {
+                const user = new User(name, USER_COLORS[name]);
+                this.users.set(name, user);
+            });
+        }
 
-        // Schedule commit of changes
-        setTimeout(() => {
-            commitChanges();
-        }, CONFIG.commitDelay);
-    }
+        loadInitialContent() {
+            const content = `Terms of Service
 
-    /**
-     * Simple word-based diff algorithm
-     * Returns an array of diff operations: {type: 'equal'|'delete'|'insert', text: string}
-     *
-     * This is a simplified implementation optimized for readability.
-     * For production, consider using a library like diff-match-patch.
-     */
-    function computeDiff(oldText, newText) {
-        const oldWords = oldText.split(/(\s+)/); // Split on whitespace, keep delimiters
-        const newWords = newText.split(/(\s+)/);
+Last Updated: ${new Date().toLocaleDateString()}
 
-        const diff = [];
-        let i = 0, j = 0;
+1. ACCEPTANCE OF TERMS
 
-        while (i < oldWords.length || j < newWords.length) {
-            // If we've exhausted old text, remaining new text is all insertions
-            if (i >= oldWords.length) {
-                diff.push({ type: 'insert', text: newWords.slice(j).join('') });
-                break;
+By accessing and using this service, you accept and agree to be bound by the terms and provision of this agreement. If you do not agree to abide by the above, please do not use this service.
+
+2. USE LICENSE
+
+Permission is granted to temporarily download one copy of the materials on our service for personal, non-commercial transitory viewing only. This is the grant of a license, not a transfer of title, and under this license you may not modify or copy the materials, use the materials for any commercial purpose or for any public display, attempt to reverse engineer any software contained on our service, or remove any copyright or other proprietary notations from the materials.
+
+3. DISCLAIMER
+
+The materials on our service are provided on an 'as is' basis. We make no warranties, expressed or implied, and hereby disclaim and negate all other warranties including, without limitation, implied warranties or conditions of merchantability, fitness for a particular purpose, or non-infringement of intellectual property or other violation of rights. Further, we do not warrant or make any representations concerning the accuracy, likely results, or reliability of the use of the materials on its Internet web site or otherwise relating to such materials or on any sites linked to this site.
+
+4. LIMITATIONS
+
+In no event shall our company or its suppliers be liable for any damages (including, without limitation, damages for loss of data or profit, or due to business interruption) arising out of the use or inability to use the materials on our service, even if we or our authorized representative has been notified orally or in writing of the possibility of such damage. Because some jurisdictions do not allow limitations on implied warranties, or limitations of liability for consequential or incidental damages, these limitations may not apply to you.
+
+5. ACCURACY OF MATERIALS
+
+The materials appearing on our service could include technical, typographical, or photographic errors. We do not warrant that any of the materials on its service are accurate, complete, or current. We may make changes to the materials contained on its service at any time without notice. However, we do not make any commitment to update the materials.
+
+6. LINKS
+
+We have not reviewed all of the sites linked to our service and are not responsible for the contents of any such linked site. The inclusion of any link does not imply endorsement by us of the site. Use of any such linked web site is at the user's own risk.
+
+7. MODIFICATIONS
+
+We may revise these terms of service for its service at any time without notice. By using this service, you are agreeing to be bound by the then current version of these terms of service.
+
+8. GOVERNING LAW
+
+These terms and conditions are governed by and construed in accordance with the laws and you irrevocably submit to the exclusive jurisdiction of the courts in that State or location.`;
+
+            this.renderContent(content);
+        }
+
+        renderContent(content) {
+            if (this.element) {
+                this.element.innerHTML = '';
+                const lines = content.split('\n');
+                this.paragraphs = [];
+
+                lines.forEach((line, index) => {
+                    // Skip empty lines - don't create paragraphs for them
+                    if (line === '') {
+                        return;
+                    }
+
+                    const p = document.createElement('p');
+                    p.className = 'doc-paragraph';
+                    p.dataset.pid = `p-${index}`;
+
+                    if (line.match(/^\d+\./)) {
+                        p.className += ' section-header';
+                        p.style.fontWeight = 'bold';
+                        p.style.marginTop = '16px';
+                        p.style.marginBottom = '8px';
+                    } else if (line === 'Terms of Service') {
+                        p.className += ' doc-title';
+                        p.style.fontSize = '24px';
+                        p.style.fontWeight = 'bold';
+                        p.style.marginBottom = '8px';
+                    } else if (line.startsWith('Last Updated:')) {
+                        p.style.color = '#666';
+                        p.style.fontSize = '14px';
+                        p.style.marginBottom = '16px';
+                    } else {
+                        // Regular paragraph
+                        p.style.marginBottom = '12px';
+                    }
+
+                    p.textContent = line;
+                    this.element.appendChild(p);
+
+                    if (line.length > 10) {
+                        this.paragraphs.push(p);
+                    }
+                });
+            }
+        }
+
+        startSimulation() {
+            // Start each user with a delay
+            setTimeout(() => this.startUser('Legal'), 100);
+            setTimeout(() => this.startUser('Marketing'), 800);
+            setTimeout(() => this.startUser('Engineering'), 1600);
+            setTimeout(() => this.startUser('Product'), 2400);
+
+            // Periodically update cursor states
+            setInterval(() => this.updateUserStates(), 100);
+        }
+
+        startUser(userName) {
+            const user = this.users.get(userName);
+            if (!user) return;
+
+            const performUserAction = async () => {
+                // Pick a random paragraph that's not being edited
+                const availableParagraphs = this.paragraphs.filter(p =>
+                    !activeEdits.has(p.dataset.pid) && p.textContent.length > 20
+                );
+
+                if (availableParagraphs.length === 0) {
+                    // Wait and try again
+                    setTimeout(performUserAction, 1000);
+                    return;
+                }
+
+                const targetParagraph = availableParagraphs[
+                    Math.floor(Math.random() * availableParagraphs.length)
+                ];
+
+                // Mark paragraph as being edited
+                activeEdits.set(targetParagraph.dataset.pid, userName);
+
+                // Move cursor to paragraph
+                user.moveToParagraph(targetParagraph);
+
+                // Perform an action
+                const actions = [
+                    () => this.addPhrase(user, targetParagraph),
+                    () => this.replaceWord(user, targetParagraph),
+                    () => this.highlightText(user, targetParagraph),
+                    () => this.addComma(user, targetParagraph),
+                    () => this.fixTypo(user, targetParagraph)
+                ];
+
+                const action = actions[Math.floor(Math.random() * actions.length)];
+                await action();
+
+                // Release the paragraph
+                activeEdits.delete(targetParagraph.dataset.pid);
+
+                // Schedule next action
+                const delay = 2000 + Math.random() * 3000; // 2-5 seconds
+                setTimeout(performUserAction, delay);
+            };
+
+            performUserAction();
+        }
+
+        async addPhrase(user, paragraph) {
+            const phrases = {
+                Legal: [', hereinafter referred to as "the User"', ', subject to the terms herein', ', as amended from time to time'],
+                Marketing: [' for your convenience', ' to enhance user experience', ' designed with you in mind'],
+                Engineering: [' (beta)', ' via API', ' using secure protocols'],
+                Product: [' (coming soon)', ' based on user feedback', ' in our roadmap']
+            };
+
+            const userPhrases = phrases[user.name] || phrases.Legal;
+            const phrase = userPhrases[Math.floor(Math.random() * userPhrases.length)];
+
+            const text = paragraph.textContent;
+            const words = text.split(' ');
+            if (words.length < 5) return;
+
+            const insertIndex = Math.floor(Math.random() * (words.length - 2)) + 1;
+            const position = words.slice(0, insertIndex).join(' ').length;
+
+            user.isTyping = true;
+            user.updateCursorPosition(paragraph, position);
+
+            // Type the phrase
+            for (let i = 0; i < phrase.length; i++) {
+                await this.typeCharacter(paragraph, position + i, phrase[i], user);
+                await this.sleep(1000 / user.typingSpeed);
             }
 
-            // If we've exhausted new text, remaining old text is all deletions
-            if (j >= newWords.length) {
-                diff.push({ type: 'delete', text: oldWords.slice(i).join('') });
-                break;
-            }
+            user.isTyping = false;
+        }
 
-            // If words match, it's equal
-            if (oldWords[i] === newWords[j]) {
-                diff.push({ type: 'equal', text: oldWords[i] });
-                i++;
-                j++;
-            } else {
-                // Look ahead to find matches
-                const oldLookAhead = findInArray(newWords[j], oldWords, i, 5);
-                const newLookAhead = findInArray(oldWords[i], newWords, j, 5);
+        async replaceWord(user, paragraph) {
+            const replacements = {
+                'shall': 'will',
+                'will': 'shall',
+                'may': 'might',
+                'must': 'shall',
+                'service': 'platform',
+                'website': 'service'
+            };
 
-                if (oldLookAhead !== -1 && (newLookAhead === -1 || oldLookAhead < newLookAhead)) {
-                    // Found new word in old text ahead - delete from old
-                    const deleted = oldWords.slice(i, oldLookAhead).join('');
-                    if (deleted) diff.push({ type: 'delete', text: deleted });
-                    i = oldLookAhead;
-                } else if (newLookAhead !== -1) {
-                    // Found old word in new text ahead - insert from new
-                    const inserted = newWords.slice(j, newLookAhead).join('');
-                    if (inserted) diff.push({ type: 'insert', text: inserted });
-                    j = newLookAhead;
-                } else {
-                    // No match found in lookahead - treat as replace
-                    diff.push({ type: 'delete', text: oldWords[i] });
-                    diff.push({ type: 'insert', text: newWords[j] });
-                    i++;
-                    j++;
+            const text = paragraph.textContent.toLowerCase();
+            let found = null;
+            let position = -1;
+
+            for (const [oldWord, newWord] of Object.entries(replacements)) {
+                const idx = text.indexOf(oldWord);
+                if (idx !== -1) {
+                    found = { old: oldWord, new: newWord };
+                    position = idx;
+                    break;
                 }
             }
+
+            if (!found) return;
+
+            // Highlight the word
+            this.highlightTextRange(paragraph, position, position + found.old.length, user);
+            await this.sleep(1000);
+
+            // Delete and replace
+            const originalText = paragraph.textContent;
+            const before = originalText.substring(0, position);
+            const after = originalText.substring(position + found.old.length);
+            paragraph.textContent = before + found.new + after;
+
+            user.updateCursorPosition(paragraph, position + found.new.length);
         }
 
-        return mergeDiff(diff);
-    }
+        async highlightText(user, paragraph) {
+            const text = paragraph.textContent;
+            if (text.length < 20) return;
 
-    /**
-     * Find element in array within a limited range
-     */
-    function findInArray(element, array, startIndex, maxLookAhead) {
-        const endIndex = Math.min(startIndex + maxLookAhead, array.length);
-        for (let i = startIndex; i < endIndex; i++) {
-            if (array[i] === element) {
-                return i;
-            }
-        }
-        return -1;
-    }
+            const start = Math.floor(Math.random() * (text.length - 10));
+            const length = 10 + Math.floor(Math.random() * 20);
+            const end = Math.min(start + length, text.length);
 
-    /**
-     * Merge consecutive diff operations of the same type
-     */
-    function mergeDiff(diff) {
-        const merged = [];
-        let current = null;
+            this.highlightTextRange(paragraph, start, end, user);
+            await this.sleep(CONFIG.selectionDuration.min +
+                Math.random() * (CONFIG.selectionDuration.max - CONFIG.selectionDuration.min));
 
-        for (const op of diff) {
-            if (!current || current.type !== op.type) {
-                if (current) merged.push(current);
-                current = { type: op.type, text: op.text };
-            } else {
-                current.text += op.text;
-            }
+            // Remove highlight
+            paragraph.innerHTML = paragraph.textContent;
         }
 
-        if (current) merged.push(current);
-        return merged;
-    }
+        async addComma(user, paragraph) {
+            const text = paragraph.textContent;
+            const words = text.split(' ');
+            if (words.length < 8) return;
 
-    /**
-     * Render diff operations as HTML
-     * @param {Array} diff - Array of diff operations
-     * @returns {string} HTML string with styled spans
-     */
-    function renderDiff(diff) {
-        let html = '';
+            // Find a good spot for a comma
+            const targetIndex = Math.floor(words.length / 2 + (Math.random() - 0.5) * 4);
+            const position = words.slice(0, targetIndex).join(' ').length + words[targetIndex].length;
 
-        for (const op of diff) {
-            const escapedText = escapeHtml(op.text);
+            user.isTyping = true;
+            user.updateCursorPosition(paragraph, position);
 
-            switch (op.type) {
-                case 'equal':
-                    html += escapedText;
-                    break;
-                case 'insert':
-                    html += `<span class="added">${escapedText}</span>`;
-                    break;
-                case 'delete':
-                    html += `<span class="deleted">${escapedText}</span>`;
-                    break;
-            }
+            await this.typeCharacter(paragraph, position, ',', user);
+            user.isTyping = false;
         }
 
-        return html;
-    }
+        async fixTypo(user, paragraph) {
+            const text = paragraph.textContent;
+            if (text.length < 30) return;
 
-    /**
-     * Commit changes by removing deleted text and unwrapping added text
-     * This creates the fade-out effect via CSS transitions
-     */
-    function commitChanges() {
-        // Remove all deleted spans
-        const deletedSpans = termsContent.querySelectorAll('.deleted');
-        deletedSpans.forEach(span => {
-            span.remove();
-        });
+            // Find a word to "typo" and fix
+            const words = text.split(' ');
+            const wordIndex = Math.floor(Math.random() * words.length);
+            const word = words[wordIndex];
+            if (word.length < 4) return;
 
-        // Unwrap added spans (replace with text content)
-        const addedSpans = termsContent.querySelectorAll('.added');
-        addedSpans.forEach(span => {
-            // First add committed class to trigger fade transition
-            span.classList.add('committed');
+            const position = text.indexOf(word);
+            const typoPos = position + Math.floor(word.length / 2);
 
-            // After transition, unwrap the span
+            user.isTyping = true;
+            user.updateCursorPosition(paragraph, typoPos);
+
+            // Type wrong character
+            const wrongChar = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+            await this.typeCharacter(paragraph, typoPos, wrongChar, user);
+            await this.sleep(300);
+
+            // Delete it
+            const currentText = paragraph.textContent;
+            paragraph.textContent = currentText.substring(0, typoPos) + currentText.substring(typoPos + 1);
+            await this.sleep(200);
+
+            // Type correct character
+            await this.typeCharacter(paragraph, typoPos, text[typoPos], user);
+            user.isTyping = false;
+        }
+
+        async typeCharacter(paragraph, position, char, user) {
+            const text = paragraph.textContent;
+            const before = text.substring(0, position);
+            const after = text.substring(position);
+
+            // Add character with highlight
+            const span = document.createElement('span');
+            span.style.backgroundColor = `${user.color}33`;
+            span.textContent = char;
+
+            paragraph.innerHTML = '';
+            paragraph.appendChild(document.createTextNode(before));
+            paragraph.appendChild(span);
+            paragraph.appendChild(document.createTextNode(after));
+
+            // Update cursor position
+            user.updateCursorPosition(paragraph, position + 1);
+
+            // Fade out highlight
             setTimeout(() => {
-                const textNode = document.createTextNode(span.textContent);
-                span.parentNode.replaceChild(textNode, span);
-            }, 2000); // Match CSS transition duration
+                paragraph.textContent = before + char + after;
+            }, 500);
+        }
+
+        highlightTextRange(paragraph, start, end, user) {
+            const text = paragraph.textContent;
+            const before = text.substring(0, start);
+            const selected = text.substring(start, end);
+            const after = text.substring(end);
+
+            const span = document.createElement('span');
+            span.style.backgroundColor = `${user.color}22`;
+            span.textContent = selected;
+
+            paragraph.innerHTML = '';
+            paragraph.appendChild(document.createTextNode(before));
+            paragraph.appendChild(span);
+            paragraph.appendChild(document.createTextNode(after));
+        }
+
+        updateUserStates() {
+            const now = Date.now();
+            this.users.forEach(user => {
+                if (user.cursor) {
+                    const idle = now - user.lastActivity > CONFIG.cursorMovement.idleTime;
+                    if (idle) {
+                        user.cursor.classList.add('idle');
+                    } else {
+                        user.cursor.classList.remove('idle');
+                    }
+                }
+            });
+        }
+
+        sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+    }
+
+    // Initialize the application
+    function init() {
+        const termsContent = document.getElementById('terms-content');
+        if (termsContent) {
+            const docManager = new DocumentManager();
+            docManager.init(termsContent);
+
+            // Show active users panel
+            showActiveUsers(docManager.users);
+        }
+    }
+
+    // Show active users in the UI
+    function showActiveUsers(users) {
+        const panel = document.createElement('div');
+        panel.className = 'active-users-panel';
+        panel.innerHTML = '<div class="panel-title">Active Users</div>';
+
+        const usersList = document.createElement('div');
+        usersList.className = 'users-list';
+
+        users.forEach(user => {
+            const userItem = document.createElement('div');
+            userItem.className = 'user-item';
+            userItem.innerHTML = `
+                <div class="user-avatar" style="background-color: ${user.color}">
+                    ${user.name.charAt(0)}
+                </div>
+                <span class="user-name">${user.name}</span>
+                <span class="user-status">Editing</span>
+            `;
+            usersList.appendChild(userItem);
         });
 
-        // Normalize the text content to merge adjacent text nodes
-        termsContent.normalize();
+        panel.appendChild(usersList);
+        document.body.appendChild(panel);
     }
 
-    /**
-     * Escape HTML special characters
-     */
-    function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    }
-
-    /**
-     * Show loading message
-     */
-    function showLoading() {
-        termsContent.innerHTML = '<div class="loading">Loading terms of service...</div>';
-    }
-
-    /**
-     * Show error message
-     */
-    function showError(message) {
-        termsContent.innerHTML = `<div class="loading" style="color: #e74c3c;">${escapeHtml(message)}</div>`;
-    }
-
-    // Start the application when DOM is ready
+    // Start when DOM is ready
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);
     } else {
