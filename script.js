@@ -439,12 +439,20 @@ class DocumentManager {
                     const words = text.split(/\s+/);
                     const seen = new Set();
                     const deduped = [];
+                    let firstDuplicatePosition = -1;
+                    let currentPosition = 0;
 
                     for (const word of words) {
                         const clean = word.toLowerCase().replace(/[.,!?;]/g, '');
                         if (!seen.has(clean) || clean.length < 3) {
                             deduped.push(word);
                             seen.add(clean);
+                            currentPosition += word.length + 1; // +1 for space
+                        } else {
+                            // This is a duplicate - record position if it's the first
+                            if (firstDuplicatePosition === -1) {
+                                firstDuplicatePosition = currentPosition;
+                            }
                         }
                     }
 
@@ -461,7 +469,9 @@ class DocumentManager {
                         // Check if we need to scroll BEFORE creating cursor
                         const shouldScroll = !this.anyEditsVisible();
 
-                        user.createCursor(p, 0);
+                        // Position cursor at first duplicate word
+                        const cursorPosition = firstDuplicatePosition >= 0 ? firstDuplicatePosition : 0;
+                        user.createCursor(p, cursorPosition);
 
                         // Scroll to edit if no edits were visible
                         if (shouldScroll) {
@@ -482,6 +492,59 @@ class DocumentManager {
             // Don't come online if no duplicates found
             console.log(`[${userId}] No duplicates found`);
             return false;
+        } else if (action.action === 'capitalize') {
+            // Copy editor fixes capitalization - check first before going online
+            for (let i = 0; i < DOCUMENT_CONTENT.length; i++) {
+                // Skip if paragraph is locked
+                if (this.lockedParagraphs.has(i)) {
+                    continue;
+                }
+
+                const p = document.getElementById(`paragraph-${i}`);
+                if (p) {
+                    const text = p.textContent;
+                    // Look for periods/question marks/exclamation followed by space and lowercase letter
+                    const capitalizationNeeded = /([.!?])\s+([a-z])/;
+                    const match = text.match(capitalizationNeeded);
+
+                    if (match) {
+                        // Lock the paragraph
+                        this.lockedParagraphs.add(i);
+
+                        // Found capitalization issue - now go online
+                        await user.goOnline();
+                        console.log(`[${userId}] Found capitalization issue in paragraph ${i}, fixing...`);
+
+                        // Check if we need to scroll BEFORE creating cursor
+                        const shouldScroll = !this.anyEditsVisible();
+
+                        // Position cursor at the lowercase letter that needs capitalizing
+                        const cursorPosition = match.index + match[1].length + 1; // After punctuation and space
+                        user.createCursor(p, cursorPosition);
+
+                        // Scroll to edit if no edits were visible
+                        if (shouldScroll) {
+                            this.scrollToElement(p);
+                            await sleep(700); // Wait for scroll animation
+                        }
+
+                        await sleep(500);
+                        // Fix all capitalization issues
+                        const newText = text.replace(/([.!?])\s+([a-z])/g, (match, punctuation, letter) => {
+                            return punctuation + ' ' + letter.toUpperCase();
+                        });
+                        p.textContent = newText;
+                        await sleep(1000);
+                        user.removeCursor();
+                        await user.goOffline();
+                        this.lockedParagraphs.delete(i); // Unlock
+                        return true;
+                    }
+                }
+            }
+            // Don't come online if no capitalization issues found
+            console.log(`[${userId}] No capitalization issues found`);
+            return false;
         } else if (action.find && action.replace) {
             // Find and replace action - search first before going online
             for (let i = 0; i < DOCUMENT_CONTENT.length; i++) {
@@ -501,7 +564,10 @@ class DocumentManager {
 
                             // Found a match - now go online
                             await user.goOnline();
-                            console.log(`[${userId}] Replacing "${match[0]}" with "${action.replace}" in paragraph ${i}`);
+
+                            // Handle backreferences like $1, $2, etc.
+                            const replacementText = match[0].replace(action.find, action.replace);
+                            console.log(`[${userId}] Replacing "${match[0]}" with "${replacementText}" in paragraph ${i}`);
 
                             // Check if we need to scroll BEFORE creating cursor
                             const shouldScroll = !this.anyEditsVisible();
@@ -516,7 +582,7 @@ class DocumentManager {
 
                             await sleep(300);
                             await user.deleteText(pos.element, pos, pos.length);
-                            await user.typeText(pos.element, action.replace, pos);
+                            await user.typeText(pos.element, replacementText, pos);
                             await sleep(randomBetween(500, 1500));
                             user.removeCursor();
                             await user.goOffline();
@@ -551,11 +617,7 @@ class DocumentManager {
         // Start each user with their staggered delay
         for (const [userId, delay] of Object.entries(userStartDelays)) {
             if (this.users[userId]) {
-                if (userId === 'copyeditor') {
-                    setTimeout(() => this.runCopyEditor(), delay);
-                } else {
-                    setTimeout(() => this.runUser(userId), delay);
-                }
+                setTimeout(() => this.runUser(userId), delay);
             }
         }
     }
@@ -582,13 +644,6 @@ class DocumentManager {
             }
 
             await sleep(randomBetween(2000, 8000));
-        }
-    }
-
-    async runCopyEditor() {
-        while (true) {
-            await sleep(randomBetween(5000, 10000));
-            await this.performAction('copyeditor', COPYEDITOR_ACTION);
         }
     }
 }
