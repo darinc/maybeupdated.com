@@ -30,7 +30,9 @@ const USER_ACTIONS = {
         { find: /basic/gi, replace: 'premium' },
         { find: /limited/gi, replace: 'unlimited' },
         { find: /restricted/gi, replace: 'flexible' },
-        { find: /service/gi, replace: 'game-changing platform' },
+        { find: /the service/gi, replace: 'the game-changing platform' },
+        { find: /our service/gi, replace: 'our seamless service experience' },
+        { find: /this service/gi, replace: 'this revolutionary platform' },
         { find: /platform/gi, replace: 'ecosystem', chance: 0.3 },
         { find: /user/gi, replace: 'valued customer' },
         { find: /data/gi, replace: 'precious data' },
@@ -40,19 +42,20 @@ const USER_ACTIONS = {
 
         // Add marketing fluff
         { find: /\./g, replace: '. Experience the future today!', chance: 0.1 },
-        { find: /service/gi, replace: 'seamless service experience' },
         { find: /good/gi, replace: 'incredible' },
         { find: /we reserve/gi, replace: 'we are excited to' }
     ],
 
     engineering: [
-        // Technical replacements
-        { find: /data/gi, replace: 'asynchronous data streams' },
+        // Technical replacements - more context-aware for grammar
+        { find: /your data is/gi, replace: 'your asynchronous data streams are' },
+        { find: /this data is/gi, replace: 'these asynchronous data streams are' },
+        { find: /data generated/gi, replace: 'asynchronous data streams generated' },
         { find: /system/gi, replace: 'distributed microservices architecture' },
         { find: /software/gi, replace: 'cloud-native SaaS platform' },
         { find: /storage/gi, replace: 'blockchain-powered storage' },
         { find: /process/gi, replace: 'kubernetes-orchestrated process' },
-        { find: /update/gi, replace: 'deploy via CI/CD pipeline' },
+        { find: /provide notice/gi, replace: 'deploy notifications via our CI/CD pipeline' },
 
         // Add technical details
         { find: /uptime/gi, replace: '99.999% uptime' },
@@ -80,13 +83,15 @@ const USER_ACTIONS = {
     ],
 
     ceo: [
-        // Strategic language
-        { find: /service/gi, replace: 'strategic platform' },
-        { find: /improve/gi, replace: 'synergize' },
-        { find: /change/gi, replace: 'paradigm shift' },
+        // Strategic language - context-aware to preserve grammar
+        { find: /the service/gi, replace: 'the strategic platform' },
+        { find: /our service/gi, replace: 'our strategic platform' },
+        { find: /to improve/gi, replace: 'to synergize' },
+        { find: /right to change/gi, replace: 'right to pivot' },
+        { find: /material changes/gi, replace: 'paradigm shifts' },
         { find: /goal/gi, replace: 'north star metric' },
-        { find: /work/gi, replace: 'leverage core competencies' },
-        { find: /plan/gi, replace: 'strategic initiative' },
+        { find: /we work/gi, replace: 'we leverage our core competencies' },
+        { find: /the plan/gi, replace: 'the strategic initiative' },
 
         // Add business speak
         { find: /\./g, replace: ' to maximize shareholder value.', chance: 0.1 },

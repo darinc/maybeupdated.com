@@ -524,7 +524,6 @@ class DocumentManager {
                 }
             }
             // No match found - never went online
-            console.log(`[${userId}] No match found for pattern: ${action.find}`);
             return false;
         }
 
@@ -570,9 +569,6 @@ class DocumentManager {
 
                     // Check chance if specified
                     if (!action.chance || Math.random() < action.chance) {
-                        if (attempt > 0) {
-                            console.log(`[${userId}] Retry attempt ${attempt + 1}/${maxTries}`);
-                        }
                         success = await this.performAction(userId, action);
                     }
                 }
