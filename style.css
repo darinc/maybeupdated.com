@@ -89,6 +89,7 @@ header {
 #avatar-product { background-color: var(--color-product); }
 #avatar-ceo { background-color: var(--color-ceo); }
 #avatar-copyeditor { background-color: var(--color-copyeditor); }
+#avatar-compliance { background-color: #f57c00; }
 
 .share-btn {
     background-color: #c2e7ff;

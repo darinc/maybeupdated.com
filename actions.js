@@ -96,6 +96,18 @@ const USER_ACTIONS = {
 
         // Disconnect for meetings (special action)
         { action: 'disconnect', minTime: 30000, maxTime: 180000, chance: 0.01 }
+    ],
+
+    compliance: [
+        // Rewrite any paragraph back to original when it gets too corrupted
+        // Very low chance so it happens roughly every 2-3 minutes
+        { action: 'rewrite', paragraphId: 0, chance: 0.005 },
+        { action: 'rewrite', paragraphId: 1, chance: 0.005 },
+        { action: 'rewrite', paragraphId: 2, chance: 0.005 },
+        { action: 'rewrite', paragraphId: 3, chance: 0.005 },
+        { action: 'rewrite', paragraphId: 4, chance: 0.005 },
+        { action: 'rewrite', paragraphId: 5, chance: 0.005 },
+        { action: 'rewrite', paragraphId: 6, chance: 0.005 }
     ]
 };
 

@@ -158,6 +158,7 @@ class DocumentManager {
         this.initializeAcceptButton();
         this.termsAccepted = false;
         this.statusMessagePaused = false;
+        this.buttonWasEnabled = false; // Track if button was just enabled
     }
 
     initializeDocument() {
@@ -230,11 +231,20 @@ class DocumentManager {
 
         if (this.anyoneEditing()) {
             // Someone is editing - disable button
+            const wasEnabled = this.buttonWasEnabled;
             acceptBtn.disabled = true;
-            // Status message will be updated by regular interval
+            this.buttonWasEnabled = false;
+
+            // If button was just enabled, show "missed opportunity" message
+            if (wasEnabled) {
+                const missedMsg = MISSED_OPPORTUNITY[Math.floor(Math.random() * MISSED_OPPORTUNITY.length)];
+                acceptStatus.textContent = missedMsg;
+            }
+            // Otherwise status message will be updated by regular interval
         } else {
             // No one editing - enable button with prompt
             acceptBtn.disabled = false;
+            this.buttonWasEnabled = true;
             const prompt = ACCEPT_PROMPTS[Math.floor(Math.random() * ACCEPT_PROMPTS.length)];
             acceptStatus.textContent = prompt;
         }
@@ -350,6 +360,53 @@ class DocumentManager {
                 p.style.backgroundColor = user.config.color + '20';
                 await sleep(300);
                 p.textContent = DOCUMENT_CONTENT[paragraphId].text;
+                p.style.backgroundColor = '';
+                await sleep(randomBetween(500, 1500));
+                user.removeCursor();
+                await user.goOffline();
+                this.lockedParagraphs.delete(paragraphId); // Unlock
+                return true;
+            }
+            this.lockedParagraphs.delete(paragraphId); // Unlock if failed
+            return false;
+        } else if (action.action === 'rewrite') {
+            const p = document.getElementById(`paragraph-${action.paragraphId}`);
+            const paragraphId = action.paragraphId;
+
+            // Check if paragraph is locked
+            if (this.lockedParagraphs.has(paragraphId)) {
+                return false; // Someone else is editing this paragraph
+            }
+
+            if (p) {
+                this.lockedParagraphs.add(paragraphId); // Lock it
+                await user.goOnline();
+                console.log(`[${userId}] Rewriting paragraph ${paragraphId}`);
+
+                // Check if we need to scroll BEFORE creating cursor
+                const shouldScroll = !this.anyEditsVisible();
+
+                user.createCursor(p, 0);
+
+                // Scroll to edit if no edits were visible
+                if (shouldScroll) {
+                    this.scrollToElement(p);
+                    await sleep(700); // Wait for scroll animation
+                }
+
+                // Highlight the entire paragraph
+                const originalText = p.textContent;
+                p.style.backgroundColor = user.config.color + '20';
+                await sleep(500);
+
+                // Delete all text at once
+                p.textContent = '';
+                await sleep(300);
+
+                // Type the new text from DOCUMENT_CONTENT
+                const newText = DOCUMENT_CONTENT[paragraphId].text;
+                await user.typeText(p, newText, { node: 0, offset: 0 });
+
                 p.style.backgroundColor = '';
                 await sleep(randomBetween(500, 1500));
                 user.removeCursor();
@@ -485,7 +542,8 @@ class DocumentManager {
             engineering: 10000, // Engineering at 10 seconds
             product: 14000,     // Product at 14 seconds
             ceo: 18000,         // CEO at 18 seconds
-            copyeditor: 25000   // Copy Editor last at 25 seconds
+            copyeditor: 25000,  // Copy Editor at 25 seconds
+            compliance: 30000   // Compliance Officer at 30 seconds
         };
 
         // Start each user with their staggered delay

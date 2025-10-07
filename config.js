@@ -54,5 +54,11 @@ const USER_CONFIG = {
         color: '#9334e6',
         typingSpeed: 60,
         persona: {}
+    },
+    compliance: {
+        name: 'Compliance',
+        color: '#f57c00',  // Orange/amber for caution
+        typingSpeed: 50,
+        persona: {}
     }
 };

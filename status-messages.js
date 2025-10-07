@@ -16,6 +16,21 @@ const ACCEPT_PROMPTS = [
     "Everyone stepped away. Your chance!",
 ];
 
+const MISSED_OPPORTUNITY = [
+    "Too late!",
+    "Nope, someone's back",
+    "And... they're back",
+    "You snooze, you lose",
+    "Missed your chance",
+    "Opportunity: GONE",
+    "So close...",
+    "Better luck next time",
+    "Window closed",
+    "Moment's over",
+    "They couldn't stay away",
+    "Annnnnd we're editing again"
+];
+
 const STATUS_MESSAGES = {
     // User-specific snarky comments
     legal: [
@@ -70,6 +85,16 @@ const STATUS_MESSAGES = {
         "Fixing redundant redundancies",
         "Copy Editor to the rescue",
         "Removing repetitive repetition"
+    ],
+    compliance: [
+        "Compliance is rewriting the entire section",
+        "This doesn't meet regulatory standards...",
+        "Compliance Officer is fixing everything",
+        "Regulatory review in progress",
+        "Compliance found violations. Correcting.",
+        "This paragraph fails audit. Rewriting.",
+        "Compliance is not happy about this",
+        "Standards enforcement in progress"
     ],
 
     // General snarky comments
