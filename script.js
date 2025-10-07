@@ -191,12 +191,11 @@ class DocumentManager {
             // After 2 seconds, show invalidation message
             setTimeout(() => {
                 acceptStatus.textContent = 'Terms of Service changed, please review and accept the new terms.';
-                acceptBtn.disabled = false;
 
-                // After another 3 seconds, resume snarky messages
+                // After another 3 seconds, resume snarky messages and check button state
                 setTimeout(() => {
                     this.statusMessagePaused = false;
-                    this.updateStatusMessage();
+                    this.updateAcceptButtonState(); // This will enable/disable based on editing state
                 }, 3000);
             }, 2000);
         });
@@ -402,6 +401,10 @@ class DocumentManager {
                 // Delete all text at once
                 p.textContent = '';
                 await sleep(300);
+
+                // Create an empty text node for typeText to work with
+                const textNode = document.createTextNode('');
+                p.appendChild(textNode);
 
                 // Type the new text from DOCUMENT_CONTENT
                 const newText = DOCUMENT_CONTENT[paragraphId].text;
