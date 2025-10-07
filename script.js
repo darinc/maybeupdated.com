@@ -22,6 +22,12 @@ class User {
         if (this.isOnline) return;
         this.isOnline = true;
         this.avatar?.classList.add('online');
+
+        // Notify document manager that someone is online
+        if (this.onStatusChange) {
+            this.onStatusChange();
+        }
+
         await sleep(300);
     }
 
@@ -30,6 +36,12 @@ class User {
         this.isOnline = false;
         this.avatar?.classList.remove('online');
         this.removeCursor();
+
+        // Notify document manager that someone went offline
+        if (this.onStatusChange) {
+            this.onStatusChange();
+        }
+
         await sleep(300);
     }
 
@@ -140,10 +152,12 @@ class User {
 class DocumentManager {
     constructor() {
         this.users = {};
+        this.lockedParagraphs = new Set(); // Track which paragraphs are being edited
         this.initializeDocument();
         this.initializeUsers();
         this.initializeAcceptButton();
         this.termsAccepted = false;
+        this.statusMessagePaused = false;
     }
 
     initializeDocument() {
@@ -156,7 +170,10 @@ class DocumentManager {
 
     initializeUsers() {
         for (const [id, config] of Object.entries(USER_CONFIG)) {
-            this.users[id] = new User(id, config);
+            const user = new User(id, config);
+            // Set up callback to update button state when users go online/offline
+            user.onStatusChange = () => this.updateAcceptButtonState();
+            this.users[id] = user;
         }
     }
 
@@ -168,12 +185,103 @@ class DocumentManager {
             acceptBtn.disabled = true;
             acceptStatus.textContent = 'Terms accepted. Thank you!';
             this.termsAccepted = true;
+            this.statusMessagePaused = true; // Pause snarky messages
 
+            // After 2 seconds, show invalidation message
             setTimeout(() => {
-                acceptStatus.textContent = 'Terms invalidated, please review and accept new terms';
+                acceptStatus.textContent = 'Terms of Service changed, please review and accept the new terms.';
                 acceptBtn.disabled = false;
-            }, 5000);
+
+                // After another 3 seconds, resume snarky messages
+                setTimeout(() => {
+                    this.statusMessagePaused = false;
+                    this.updateStatusMessage();
+                }, 3000);
+            }, 2000);
         });
+    }
+
+    getActiveUsers() {
+        // Return array of user IDs who are currently online
+        const active = [];
+        for (const userId in this.users) {
+            if (this.users[userId].isOnline) {
+                active.push(userId);
+            }
+        }
+        return active;
+    }
+
+    anyoneEditing() {
+        // Check if any user is currently online/editing
+        for (const userId in this.users) {
+            if (this.users[userId].isOnline) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    updateAcceptButtonState() {
+        if (this.statusMessagePaused) return; // Don't update during accept flow
+
+        const acceptBtn = document.getElementById('accept-btn');
+        const acceptStatus = document.getElementById('accept-status');
+
+        if (this.anyoneEditing()) {
+            // Someone is editing - disable button
+            acceptBtn.disabled = true;
+            // Status message will be updated by regular interval
+        } else {
+            // No one editing - enable button with prompt
+            acceptBtn.disabled = false;
+            const prompt = ACCEPT_PROMPTS[Math.floor(Math.random() * ACCEPT_PROMPTS.length)];
+            acceptStatus.textContent = prompt;
+        }
+    }
+
+    updateStatusMessage() {
+        if (this.statusMessagePaused) return;
+
+        const acceptStatus = document.getElementById('accept-status');
+        const acceptBtn = document.getElementById('accept-btn');
+
+        // Only show snarky messages when button is disabled (someone is editing)
+        if (!acceptBtn.disabled) return;
+
+        const activeUsers = this.getActiveUsers();
+        let message;
+
+        // 60% chance to use user-specific message if users are active
+        if (activeUsers.length > 0 && Math.random() < 0.6) {
+            // Pick a random active user
+            const randomUser = activeUsers[Math.floor(Math.random() * activeUsers.length)];
+            const userMessages = STATUS_MESSAGES[randomUser];
+            if (userMessages && userMessages.length > 0) {
+                message = userMessages[Math.floor(Math.random() * userMessages.length)];
+            }
+        }
+
+        // If no user-specific message was chosen, use general
+        if (!message) {
+            const generalMessages = STATUS_MESSAGES.general;
+            message = generalMessages[Math.floor(Math.random() * generalMessages.length)];
+        }
+
+        acceptStatus.textContent = message;
+    }
+
+    startStatusMessageUpdater() {
+        const updateLoop = () => {
+            this.updateStatusMessage();
+
+            // Fuzzy timing: 4-10 seconds between updates
+            const nextDelay = 4000 + Math.random() * 6000;
+            setTimeout(updateLoop, nextDelay);
+        };
+
+        // Start after initial delay
+        setTimeout(updateLoop, 5000);
     }
 
     findTextInParagraph(paragraphId, searchText) {
@@ -215,9 +323,17 @@ class DocumentManager {
         // Handle different action types
         if (action.action === 'reset') {
             const p = document.getElementById(`paragraph-${action.paragraphId}`);
+            const paragraphId = action.paragraphId;
+
+            // Check if paragraph is locked
+            if (this.lockedParagraphs.has(paragraphId)) {
+                return false; // Someone else is editing this paragraph
+            }
+
             if (p) {
+                this.lockedParagraphs.add(paragraphId); // Lock it
                 await user.goOnline();
-                console.log(`[${userId}] Resetting paragraph ${action.paragraphId}`);
+                console.log(`[${userId}] Resetting paragraph ${paragraphId}`);
 
                 // Check if we need to scroll BEFORE creating cursor
                 const shouldScroll = !this.anyEditsVisible();
@@ -233,13 +349,15 @@ class DocumentManager {
                 await sleep(500);
                 p.style.backgroundColor = user.config.color + '20';
                 await sleep(300);
-                p.textContent = DOCUMENT_CONTENT[action.paragraphId].text;
+                p.textContent = DOCUMENT_CONTENT[paragraphId].text;
                 p.style.backgroundColor = '';
                 await sleep(randomBetween(500, 1500));
                 user.removeCursor();
                 await user.goOffline();
+                this.lockedParagraphs.delete(paragraphId); // Unlock
                 return true;
             }
+            this.lockedParagraphs.delete(paragraphId); // Unlock if failed
             return false;
         } else if (action.action === 'disconnect') {
             const disconnectTime = randomBetween(action.minTime, action.maxTime);
@@ -250,6 +368,11 @@ class DocumentManager {
         } else if (action.action === 'deduplicate') {
             // Copy editor removes duplicates - check first before going online
             for (let i = 0; i < DOCUMENT_CONTENT.length; i++) {
+                // Skip if paragraph is locked
+                if (this.lockedParagraphs.has(i)) {
+                    continue;
+                }
+
                 const p = document.getElementById(`paragraph-${i}`);
                 if (p) {
                     const text = p.textContent;
@@ -268,6 +391,9 @@ class DocumentManager {
                     const newText = deduped.join(' ');
                     // Only proceed if the text actually changes
                     if (deduped.length < words.length && newText !== text) {
+                        // Lock the paragraph
+                        this.lockedParagraphs.add(i);
+
                         // Found duplicates - now go online
                         await user.goOnline();
                         console.log(`[${userId}] Found duplicates in paragraph ${i}, fixing...`);
@@ -288,6 +414,7 @@ class DocumentManager {
                         await sleep(1000);
                         user.removeCursor();
                         await user.goOffline();
+                        this.lockedParagraphs.delete(i); // Unlock
                         return true;
                     }
                 }
@@ -298,12 +425,20 @@ class DocumentManager {
         } else if (action.find && action.replace) {
             // Find and replace action - search first before going online
             for (let i = 0; i < DOCUMENT_CONTENT.length; i++) {
+                // Skip if paragraph is locked
+                if (this.lockedParagraphs.has(i)) {
+                    continue;
+                }
+
                 const p = document.getElementById(`paragraph-${i}`);
                 if (p && action.find.test(p.textContent)) {
                     const match = p.textContent.match(action.find);
                     if (match) {
                         const pos = this.findTextInParagraph(i, match[0]);
                         if (pos) {
+                            // Lock the paragraph
+                            this.lockedParagraphs.add(i);
+
                             // Found a match - now go online
                             await user.goOnline();
                             console.log(`[${userId}] Replacing "${match[0]}" with "${action.replace}" in paragraph ${i}`);
@@ -325,6 +460,7 @@ class DocumentManager {
                             await sleep(randomBetween(500, 1500));
                             user.removeCursor();
                             await user.goOffline();
+                            this.lockedParagraphs.delete(i); // Unlock
                             return true;
                         }
                     }
@@ -339,11 +475,8 @@ class DocumentManager {
     }
 
     async start() {
-        // Enable accept button after initial delay
-        setTimeout(() => {
-            document.getElementById('accept-btn').disabled = false;
-            document.getElementById('accept-status').textContent = '';
-        }, 8000);
+        // Start the status message updater
+        this.startStatusMessageUpdater();
 
         // Stagger user appearances - Legal first, then others gradually
         const userStartDelays = {
