@@ -442,11 +442,14 @@ class DocumentManager {
                     let firstDuplicatePosition = -1;
                     let currentPosition = 0;
 
+                    let prevClean = '';
                     for (const word of words) {
                         const clean = word.toLowerCase().replace(/[.,!?;]/g, '');
-                        if (!seen.has(clean) || clean.length < 3) {
+                        // Only keep if: not seen OR (is short word AND not immediately repeated)
+                        if (!seen.has(clean) || (clean.length < 3 && clean !== prevClean)) {
                             deduped.push(word);
                             seen.add(clean);
+                            prevClean = clean;
                             currentPosition += word.length + 1; // +1 for space
                         } else {
                             // This is a duplicate - record position if it's the first
@@ -643,7 +646,11 @@ class DocumentManager {
                 }
             }
 
-            await sleep(randomBetween(2000, 8000));
+            // Copy editor runs twice as often as other users
+            const sleepTime = userId === 'copyeditor'
+                ? randomBetween(1000, 4000)  // 1-4 seconds
+                : randomBetween(2000, 8000); // 2-8 seconds
+            await sleep(sleepTime);
         }
     }
 }
