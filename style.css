@@ -10,6 +10,7 @@
     --color-engineering: #1e8e3e;
     --color-product: #f9ab00;
     --color-ceo: #5f6368;
+    --color-copyeditor: #9334e6;
 }
 
 body {
@@ -87,6 +88,7 @@ header {
 #avatar-engineering { background-color: var(--color-engineering); }
 #avatar-product { background-color: var(--color-product); }
 #avatar-ceo { background-color: var(--color-ceo); }
+#avatar-copyeditor { background-color: var(--color-copyeditor); }
 
 .share-btn {
     background-color: #c2e7ff;

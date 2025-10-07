@@ -101,6 +101,76 @@ document.addEventListener('DOMContentLoaded', () => {
             await this.typeText(paragraph, 0, newText, docManager);
         }
 
+        findDuplicatePhrases(text) {
+            const minWords = 3; // Minimum phrase length
+            const words = text.split(/\s+/);
+            const duplicates = [];
+
+            // Check phrases of different lengths (3-10 words)
+            for (let phraseLen = minWords; phraseLen <= Math.min(10, words.length); phraseLen++) {
+                for (let i = 0; i <= words.length - phraseLen; i++) {
+                    const phrase = words.slice(i, i + phraseLen).join(' ');
+
+                    // Count occurrences
+                    const regex = new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+                    const matches = text.match(regex);
+
+                    if (matches && matches.length > 1) {
+                        duplicates.push({
+                            phrase: phrase,
+                            count: matches.length,
+                            length: phraseLen
+                        });
+                    }
+                }
+            }
+
+            // Sort by longest phrase first (most significant duplicates)
+            return duplicates.sort((a, b) => b.length - a.length);
+        }
+
+        async highlightDuplicate(paragraph, firstPos, secondPos, length, docManager) {
+            const text = paragraph.textContent;
+            const before = text.substring(0, firstPos);
+            const first = text.substring(firstPos, firstPos + length);
+            const middle = text.substring(firstPos + length, secondPos);
+            const second = text.substring(secondPos, secondPos + length);
+            const after = text.substring(secondPos + length);
+
+            paragraph.innerHTML =
+                before +
+                `<span class="highlight" style="background-color:${this.color}40">${first}</span>` +
+                middle +
+                `<span class="highlight" style="background-color:${this.color}40">${second}</span>` +
+                after;
+        }
+
+        async deduplicateText(paragraph, docManager) {
+            this.isBusy = true;
+            const text = paragraph.textContent;
+
+            // Find repeated phrases (3+ words)
+            const duplicates = this.findDuplicatePhrases(text);
+
+            if (duplicates.length > 0) {
+                // Pick the first/most significant duplicate
+                const dup = duplicates[0];
+
+                // Find both occurrences
+                const firstOccurrence = text.indexOf(dup.phrase);
+                const secondOccurrence = text.indexOf(dup.phrase, firstOccurrence + 1);
+
+                // Show both instances highlighted
+                await this.highlightDuplicate(paragraph, firstOccurrence, secondOccurrence, dup.phrase.length, docManager);
+                await this.sleep(1000);
+
+                // Delete the second occurrence
+                await this.deleteText(paragraph, secondOccurrence, dup.phrase.length, docManager);
+            }
+
+            this.isBusy = false;
+        }
+
         sleep(ms) {
             return new Promise(resolve => setTimeout(resolve, ms));
         }
@@ -138,9 +208,12 @@ document.addEventListener('DOMContentLoaded', () => {
             // Users start offline - they'll come online when they start editing
             // (toggleOnline is called in runUserEditor)
 
+            this.termsAccepted = false;
+
             this.acceptBtn.addEventListener('click', () => {
                 this.acceptBtn.disabled = true;
                 this.acceptStatus.textContent = 'Terms accepted. Thank you!';
+                this.termsAccepted = true;
             });
         }
 
@@ -172,6 +245,95 @@ document.addEventListener('DOMContentLoaded', () => {
                 console.log(`${userId} starting in ${(delay/1000).toFixed(1)}s`);
                 setTimeout(() => this.runUserEditor(userId), delay);
             });
+
+            // Copy editor joins later and auto-scans
+            const copyEditorDelay = 20000 + Math.random() * 10000; // 20-30 seconds
+            console.log(`Copy Editor starting in ${(copyEditorDelay/1000).toFixed(1)}s`);
+            setTimeout(() => this.runCopyEditor(), copyEditorDelay);
+        }
+
+        async runCopyEditor() {
+            const user = this.users['copyeditor'];
+            if (!user) {
+                console.error('Copy editor user not found!');
+                return;
+            }
+
+            console.log('Copy Editor initialized and starting scans...');
+
+            while (true) {
+                // Wait between scans - scan frequently!
+                await new Promise(resolve => setTimeout(resolve, 3000 + Math.random() * 3000)); // 3-6 seconds
+
+                console.log('Copy Editor scanning for duplicates...');
+
+                // Check if user is busy
+                if (user.isBusy) {
+                    continue;
+                }
+
+                // Check all paragraphs for duplicates
+                let foundAny = false;
+                for (const p of this.paragraphs) {
+                    const pId = p.dataset.pId;
+
+                    if (this.lockedParagraphs.has(pId) || user.isBusy) {
+                        continue;
+                    }
+
+                    // Check if this paragraph has duplicates
+                    const text = p.textContent;
+                    const duplicates = user.findDuplicatePhrases(text);
+
+                    if (duplicates.length > 0) {
+                        foundAny = true;
+                        // Found duplicates - fix them!
+                        console.log(`Copy Editor found duplicate in paragraph ${pId}: "${duplicates[0].phrase}"`);
+
+                        // Come online now that we have work to do
+                        user.toggleOnline(true);
+
+                        this.lockedParagraphs.add(pId);
+                        user.isBusy = true;
+
+                        if (this.activityTimeout) clearTimeout(this.activityTimeout);
+                        this.acceptBtn.disabled = true;
+                        this.acceptStatus.textContent = 'Terms are being updated. Please wait to accept.';
+
+                        try {
+                            await this.moveCursorTo(user, p, 0);
+                            await user.deduplicateText(p, this);
+                        } catch (e) {
+                            console.error("Copy editor action failed:", e);
+                        } finally {
+                            await new Promise(resolve => setTimeout(resolve, 300));
+
+                            user.cursor.classList.remove('visible');
+                            this.lockedParagraphs.delete(pId);
+                            user.isBusy = false;
+
+                            this.activityTimeout = setTimeout(() => {
+                                this.acceptBtn.disabled = false;
+                                if (this.termsAccepted) {
+                                    this.acceptStatus.textContent = 'Terms invalidated. Please review and accept new terms.';
+                                } else {
+                                    this.acceptStatus.textContent = 'Terms have been updated. You may now accept.';
+                                }
+                            }, 3000 + Math.random() * 1500);
+
+                            // Go back offline after work is done
+                            user.toggleOnline(false);
+                            console.log('Copy Editor going offline after fixing duplicate');
+                        }
+
+                        break; // Only fix one at a time
+                    }
+                }
+
+                if (!foundAny) {
+                    console.log('Copy Editor: No duplicates found in this scan');
+                }
+            }
         }
 
         async runUserEditor(userId) {
@@ -186,7 +348,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 marketing: { min: 1500, max: 3000 },  // Marketing takes time to craft their spin
                 engineering: { min: 2000, max: 4000 }, // Engineers are methodical
                 product: { min: 1200, max: 2500 },    // Product moves at medium pace
-                ceo: { min: 2000, max: 4000 }         // CEO makes quick strategic changes
+                ceo: { min: 2000, max: 4000 },        // CEO makes quick strategic changes
+                copyeditor: { min: 8000, max: 15000 } // Copy editor checks periodically
             };
 
             // User-specific disconnect behavior
@@ -215,6 +378,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     enabled: true,
                     chance: 1.0,  // 100% - always disconnect between edits!
                     offlineDuration: { min: 30000, max: 180000 }  // 30-180 seconds offline
+                },
+                copyeditor: {
+                    enabled: true,
+                    chance: 0.3,  // 30% chance - reviews in bursts
+                    offlineDuration: { min: 15000, max: 30000 }  // 15-30 seconds offline
                 }
             };
 
@@ -331,6 +499,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         await this.moveCursorTo(user, p, 0);
                         await user.rewriteText(p, entry.text, this);
                         break;
+
+                    case 'deduplicate':
+                        await this.moveCursorTo(user, p, 0);
+                        await user.deduplicateText(p, this);
+                        break;
                 }
             } catch (e) {
                 console.error("Action failed:", entry, e);
@@ -344,7 +517,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 this.activityTimeout = setTimeout(() => {
                     this.acceptBtn.disabled = false;
-                    this.acceptStatus.textContent = 'Terms have been updated. You may now accept.';
+                    if (this.termsAccepted) {
+                        this.acceptStatus.textContent = 'Terms invalidated. Please review and accept new terms.';
+                    } else {
+                        this.acceptStatus.textContent = 'Terms have been updated. You may now accept.';
+                    }
                 }, 3000 + Math.random() * 1500);
             }
         }

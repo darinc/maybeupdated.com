@@ -48,5 +48,11 @@ const USER_CONFIG = {
             remove: ['limited', 'strictly', 'basic', 'standard'],
             replace: { 'service': 'platform', 'improve': 'optimize', 'change': 'shift' }
         }
+    },
+    copyeditor: {
+        name: 'Copy Editor',
+        color: '#9334e6',
+        typingSpeed: 60,
+        persona: {}
     }
 };

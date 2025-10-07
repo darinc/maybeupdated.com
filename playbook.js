@@ -72,12 +72,6 @@ const PLAYBOOK = [
         targetText: 'Service',
         newText: 'revolutionary platform'
     },
-    {
-        user: 'legal',
-        action: 'rewrite',
-        paragraphId: 0,
-        text: DOCUMENT_CONTENT[0].text
-    },
 
     // Round 3 - Data & Privacy
     {
@@ -361,6 +355,12 @@ const PLAYBOOK = [
         paragraphId: 4,
         targetText: 'liability',
         newText: 'commitment to excellence'
+    },
+    {
+        user: 'legal',
+        action: 'rewrite',
+        paragraphId: 0,
+        text: DOCUMENT_CONTENT[0].text
     },
 
     // Round 9 - Even more edits
