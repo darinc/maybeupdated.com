@@ -13,7 +13,7 @@ async function handleResetAction(manager, user, action) {
     if (p) {
         manager.lockedParagraphs.add(paragraphId); // Lock it
         await user.goOnline();
-        console.log(`[${user.id}] Resetting paragraph ${paragraphId}`);
+        logger.info(`[${user.id}] Resetting paragraph ${paragraphId}`);
 
         // Check if we need to scroll BEFORE creating cursor
         const shouldScroll = !manager.anyEditsVisible();
@@ -53,7 +53,7 @@ async function handleRewriteAction(manager, user, action) {
     if (p) {
         manager.lockedParagraphs.add(paragraphId); // Lock it
         await user.goOnline();
-        console.log(`[${user.id}] Rewriting paragraph ${paragraphId}`);
+        logger.info(`[${user.id}] Rewriting paragraph ${paragraphId}`);
 
         // Check if we need to scroll BEFORE creating cursor
         const shouldScroll = !manager.anyEditsVisible();
@@ -96,7 +96,7 @@ async function handleRewriteAction(manager, user, action) {
 
 async function handleDisconnectAction(manager, user, action) {
     const disconnectTime = randomBetween(action.minTime, action.maxTime);
-    console.log(`[${user.id}] Disconnecting for ${(disconnectTime/1000).toFixed(1)}s`);
+    logger.info(`[${user.id}] Disconnecting for ${(disconnectTime/1000).toFixed(1)}s`);
     await user.goOffline();
     await sleep(disconnectTime);
     return true;
@@ -144,7 +144,7 @@ async function handleDeduplicateAction(manager, user, action) {
 
                 // Found duplicates - now go online
                 await user.goOnline();
-                console.log(`[${user.id}] Found duplicates in paragraph ${i}, fixing...`);
+                logger.info(`[${user.id}] Found duplicates in paragraph ${i}, fixing...`);
 
                 // Check if we need to scroll BEFORE creating cursor
                 const shouldScroll = !manager.anyEditsVisible();
@@ -170,7 +170,7 @@ async function handleDeduplicateAction(manager, user, action) {
         }
     }
     // Don't come online if no duplicates found
-    console.log(`[${user.id}] No duplicates found`);
+    logger.debug(`[${user.id}] No duplicates found`);
     return false;
 }
 
@@ -195,7 +195,7 @@ async function handleCapitalizeAction(manager, user, action) {
 
                 // Found capitalization issue - now go online
                 await user.goOnline();
-                console.log(`[${user.id}] Found capitalization issue in paragraph ${i}, fixing...`);
+                logger.info(`[${user.id}] Found capitalization issue in paragraph ${i}, fixing...`);
 
                 // Check if we need to scroll BEFORE creating cursor
                 const shouldScroll = !manager.anyEditsVisible();
@@ -225,7 +225,7 @@ async function handleCapitalizeAction(manager, user, action) {
         }
     }
     // Don't come online if no capitalization issues found
-    console.log(`[${user.id}] No capitalization issues found`);
+    logger.debug(`[${user.id}] No capitalization issues found`);
     return false;
 }
 
@@ -251,7 +251,7 @@ async function handleFindReplaceAction(manager, user, action) {
 
                     // Handle backreferences like $1, $2, etc.
                     const replacementText = match[0].replace(action.find, action.replace);
-                    console.log(`[${user.id}] Replacing "${match[0]}" with "${replacementText}" in paragraph ${i}`);
+                    logger.info(`[${user.id}] Replacing "${match[0]}" with "${replacementText}" in paragraph ${i}`);
 
                     // Check if we need to scroll BEFORE creating cursor
                     const shouldScroll = !manager.anyEditsVisible();

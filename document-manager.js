@@ -237,7 +237,7 @@ class DocumentManager {
                 }
 
                 if (!success) {
-                    console.log(`[${userId}] Failed to find valid action after ${maxTries} tries`);
+                    logger.debug(`[${userId}] Failed to find valid action after ${maxTries} tries`);
                 }
             }
 
