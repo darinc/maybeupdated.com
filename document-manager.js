@@ -8,7 +8,7 @@ class DocumentManager {
         this.initializeAcceptButton();
         this.termsAccepted = false;
         this.statusMessagePaused = false;
-        this.buttonWasEnabled = false; // Track if button was just enabled
+        this.buttonWasEnabled = true; // Track if button was just enabled - starts enabled
     }
 
     initializeDocument() {
