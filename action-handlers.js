@@ -160,11 +160,40 @@ async function handleDeduplicateAction(manager, user, action) {
                 }
 
                 await sleep(500);
-                p.style.backgroundColor = user.config.color + '20';
+
+                // Wrap duplicate words in highlighted spans
+                const duplicateSpans = [];
+                const words = text.split(/\s+/);
+                const seenForHighlight = new Set();
+                let currentPos = 0;
+                let prevCleanForHighlight = '';
+
+                for (const word of words) {
+                    const clean = word.toLowerCase().replace(/[.,!?;]/g, '');
+                    // If this word is a duplicate (seen before OR immediate repeat of short word)
+                    if (seenForHighlight.has(clean) || (clean.length < 3 && clean === prevCleanForHighlight)) {
+                        // Wrap this duplicate word
+                        const span = wrapTextInSpan(p, currentPos, word.length, user.config.color);
+                        if (span) duplicateSpans.push(span);
+                    }
+                    seenForHighlight.add(clean);
+                    prevCleanForHighlight = clean;
+                    currentPos += word.length + 1; // +1 for space
+                }
+
+                await sleep(500);
+
+                // Replace with deduplicated text
                 p.textContent = newText;
-                await sleep(1000);
+
+                await sleep(500);
                 user.removeCursor();
-                p.style.backgroundColor = '';
+
+                // Unwrap all duplicate spans (they're already removed but cleanup)
+                for (const span of duplicateSpans) {
+                    unwrapSpan(span);
+                }
+
                 await user.goOffline();
                 manager.lockedParagraphs.delete(i); // Unlock
                 return true;
@@ -213,15 +242,35 @@ async function handleCapitalizeAction(manager, user, action) {
                 }
 
                 await sleep(500);
-                p.style.backgroundColor = user.config.color + '20';
+
+                // Find and wrap all lowercase letters that need capitalizing
+                const capitalizeSpans = [];
+                const regex = /([.!?])\s+([a-z])/g;
+                let matchResult;
+
+                while ((matchResult = regex.exec(text)) !== null) {
+                    // Wrap just the lowercase letter (not the punctuation/space)
+                    const letterPosition = matchResult.index + matchResult[1].length + 1; // After punctuation and space
+                    const span = wrapTextInSpan(p, letterPosition, 1, user.config.color);
+                    if (span) capitalizeSpans.push(span);
+                }
+
+                await sleep(500);
+
                 // Fix all capitalization issues
                 const newText = text.replace(/([.!?])\s+([a-z])/g, (match, punctuation, letter) => {
                     return punctuation + ' ' + letter.toUpperCase();
                 });
                 p.textContent = newText;
-                await sleep(1000);
+
+                await sleep(500);
                 user.removeCursor();
-                p.style.backgroundColor = '';
+
+                // Unwrap all capitalized letter spans
+                for (const span of capitalizeSpans) {
+                    unwrapSpan(span);
+                }
+
                 await user.goOffline();
                 manager.lockedParagraphs.delete(i); // Unlock
                 return true;
@@ -231,6 +280,110 @@ async function handleCapitalizeAction(manager, user, action) {
     // Don't come online if no capitalization issues found
     logger.debug(`[${user.id}] No capitalization issues found`);
     return false;
+}
+
+async function handleCopyEditAction(manager, user, action) {
+    // Copy editor checks one paragraph for ALL issues and fixes them
+
+    // Pick a random paragraph to check
+    const paragraphIds = [];
+    for (let i = 0; i < DOCUMENT_CONTENT.length; i++) {
+        if (!manager.lockedParagraphs.has(i)) {
+            paragraphIds.push(i);
+        }
+    }
+
+    if (paragraphIds.length === 0) {
+        logger.debug(`[${user.id}] No unlocked paragraphs available`);
+        return false;
+    }
+
+    const paragraphId = paragraphIds[Math.floor(Math.random() * paragraphIds.length)];
+    const p = document.getElementById(`paragraph-${paragraphId}`);
+
+    if (!p) return false;
+
+    // Quick check: does this paragraph need any fixes?
+    const text = p.textContent;
+
+    // Check for consecutive duplicates only
+    const words = text.split(/\s+/);
+    let hasDuplicates = false;
+    let prevClean = '';
+    let firstDuplicatePosition = -1;
+    let currentPos = 0;
+
+    for (const word of words) {
+        const clean = word.toLowerCase().replace(/[.,!?;]/g, '');
+        // Only check for consecutive duplicates (same word right after itself)
+        if (clean === prevClean && clean.length > 0) {
+            hasDuplicates = true;
+            if (firstDuplicatePosition === -1) {
+                firstDuplicatePosition = currentPos;
+            }
+        }
+        prevClean = clean;
+        currentPos += word.length + 1;
+    }
+
+    // Check for capitalization issues
+    const capitalMatch = text.match(/([.!?])\s+([a-z])/);
+    const hasCapitalizationIssues = !!capitalMatch;
+    const firstCapitalPosition = capitalMatch ? capitalMatch.index + capitalMatch[1].length + 1 : -1;
+
+    // If no issues, don't lock paragraph
+    if (!hasDuplicates && !hasCapitalizationIssues) {
+        logger.debug(`[${user.id}] No copy editing issues found in paragraph ${paragraphId}`);
+        return false;
+    }
+
+    // Determine first issue position for cursor
+    let firstIssuePosition = 0;
+    if (firstDuplicatePosition >= 0 && firstCapitalPosition >= 0) {
+        firstIssuePosition = Math.min(firstDuplicatePosition, firstCapitalPosition);
+    } else if (firstDuplicatePosition >= 0) {
+        firstIssuePosition = firstDuplicatePosition;
+    } else if (firstCapitalPosition >= 0) {
+        firstIssuePosition = firstCapitalPosition;
+    }
+
+    // Lock the paragraph
+    manager.lockedParagraphs.add(paragraphId);
+
+    // Log what we found
+    const issueTypes = [];
+    if (hasDuplicates) issueTypes.push('duplicates');
+    if (hasCapitalizationIssues) issueTypes.push('capitalization');
+    logger.info(`[${user.id}] Copy editing paragraph ${paragraphId} - found: ${issueTypes.join(', ')}`);
+
+    try {
+        // Start editing
+        await beginEdit(manager, user, p, firstIssuePosition);
+
+        // Fix all issues found (one at a time)
+        if (hasDuplicates) {
+            logger.debug(`[${user.id}] Fixing duplicates...`);
+            await fixDuplicatesInPlace(p, user);
+        }
+
+        if (hasCapitalizationIssues) {
+            logger.debug(`[${user.id}] Fixing capitalization...`);
+            await fixCapitalizationInPlace(p, user);
+        }
+
+        // Finish editing
+        await finishEdit(user);
+    } catch (error) {
+        logger.error(`[${user.id}] Error during copy edit:`, error);
+        // Ensure we clean up even if error occurred
+        user.removeCursor();
+        await user.goOffline();
+    } finally {
+        // Always unlock the paragraph
+        manager.lockedParagraphs.delete(paragraphId);
+    }
+
+    return true;
 }
 
 async function handleFindReplaceAction(manager, user, action) {

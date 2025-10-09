@@ -10,7 +10,11 @@ class User {
     }
 
     async goOnline() {
-        if (this.isOnline) return;
+        if (this.isOnline) {
+            logger.warn(`[${this.id}] goOnline called but user is already online`);
+            return;
+        }
+        logger.debug(`[${this.id}] Going online`);
         this.isOnline = true;
         this.avatar?.classList.add('online');
 
@@ -23,7 +27,11 @@ class User {
     }
 
     async goOffline() {
-        if (!this.isOnline) return;
+        if (!this.isOnline) {
+            logger.warn(`[${this.id}] goOffline called but user is already offline`);
+            return;
+        }
+        logger.debug(`[${this.id}] Going offline`);
         this.isOnline = false;
         this.avatar?.classList.remove('online');
         this.removeCursor();

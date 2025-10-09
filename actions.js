@@ -757,11 +757,8 @@ const USER_ACTIONS = {
     ],
 
     copyeditor: [
-        // Remove duplicate words
-        { action: 'deduplicate' },
-
-        // Fix capitalization after periods
-        { action: 'capitalize' },
+        // Check paragraph for all copy editing issues and fix them
+        { action: 'copy-edit' },
 
         // Add space after period (only if missing)
         { find: /\.([A-Z])/g, replace: '. $1' },

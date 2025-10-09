@@ -186,6 +186,8 @@ class DocumentManager {
             return await handleRewriteAction(this, user, action);
         } else if (action.action === 'disconnect') {
             return await handleDisconnectAction(this, user, action);
+        } else if (action.action === 'copy-edit') {
+            return await handleCopyEditAction(this, user, action);
         } else if (action.action === 'deduplicate') {
             return await handleDeduplicateAction(this, user, action);
         } else if (action.action === 'capitalize') {
