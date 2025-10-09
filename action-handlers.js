@@ -30,9 +30,9 @@ async function handleResetAction(manager, user, action) {
         p.style.backgroundColor = user.config.color + '20';
         await sleep(300);
         p.textContent = DOCUMENT_CONTENT[paragraphId].text;
-        p.style.backgroundColor = '';
         await sleep(randomBetween(500, 1500));
         user.removeCursor();
+        p.style.backgroundColor = '';
         await user.goOffline();
         manager.lockedParagraphs.delete(paragraphId); // Unlock
         return true;
@@ -83,9 +83,9 @@ async function handleRewriteAction(manager, user, action) {
         const newText = DOCUMENT_CONTENT[paragraphId].text;
         await user.typeText(p, newText, { node: 0, offset: 0 });
 
-        p.style.backgroundColor = '';
         await sleep(randomBetween(500, 1500));
         user.removeCursor();
+        p.style.backgroundColor = '';
         await user.goOffline();
         manager.lockedParagraphs.delete(paragraphId); // Unlock
         return true;
@@ -160,9 +160,11 @@ async function handleDeduplicateAction(manager, user, action) {
                 }
 
                 await sleep(500);
+                p.style.backgroundColor = user.config.color + '20';
                 p.textContent = newText;
                 await sleep(1000);
                 user.removeCursor();
+                p.style.backgroundColor = '';
                 await user.goOffline();
                 manager.lockedParagraphs.delete(i); // Unlock
                 return true;
@@ -211,6 +213,7 @@ async function handleCapitalizeAction(manager, user, action) {
                 }
 
                 await sleep(500);
+                p.style.backgroundColor = user.config.color + '20';
                 // Fix all capitalization issues
                 const newText = text.replace(/([.!?])\s+([a-z])/g, (match, punctuation, letter) => {
                     return punctuation + ' ' + letter.toUpperCase();
@@ -218,6 +221,7 @@ async function handleCapitalizeAction(manager, user, action) {
                 p.textContent = newText;
                 await sleep(1000);
                 user.removeCursor();
+                p.style.backgroundColor = '';
                 await user.goOffline();
                 manager.lockedParagraphs.delete(i); // Unlock
                 return true;
@@ -265,10 +269,30 @@ async function handleFindReplaceAction(manager, user, action) {
                     }
 
                     await sleep(300);
-                    await user.deleteText(pos.element, pos, pos.length);
-                    await user.typeText(pos.element, replacementText, pos);
+
+                    // Wrap the text to be replaced in a highlighted span
+                    const highlightSpan = wrapTextInSpan(pos.element, pos.offset, pos.length, user.config.color);
+
+                    if (highlightSpan) {
+                        // Update position to point to text inside span
+                        const spanTextNode = highlightSpan.childNodes[0];
+                        if (spanTextNode) {
+                            // Delete highlighted text
+                            await user.deleteText(highlightSpan, { node: 0, offset: 0 }, pos.length);
+
+                            // Type replacement text (still highlighted)
+                            await user.typeText(highlightSpan, replacementText, { node: 0, offset: 0 });
+                        }
+                    }
+
                     await sleep(randomBetween(500, 1500));
                     user.removeCursor();
+
+                    // Remove highlight
+                    if (highlightSpan) {
+                        unwrapSpan(highlightSpan);
+                    }
+
                     await user.goOffline();
                     manager.lockedParagraphs.delete(i); // Unlock
                     return true;
